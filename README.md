@@ -11,7 +11,7 @@ The integration tests use a pinned SkyCD host checkout. Set `SkyCDHostRoot` to u
 
 ```sh
 git clone https://github.com/SkyCD/SkyCD.git .host/SkyCD
-git -C .host/SkyCD checkout 91c4afcf34687277b4826f325a18909990539798
+git -C .host/SkyCD checkout main
 dotnet test tests/SkyCD.Plugin.Metadata.Imdb.Tests/SkyCD.Plugin.Metadata.Imdb.Tests.csproj -c Release
 dotnet pack src/SkyCD.Plugin.Metadata.Imdb/SkyCD.Plugin.Metadata.Imdb.csproj -c Release
 ```
