@@ -67,12 +67,12 @@ public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
 
     internal void Parse(string body, Dictionary<string, string> facts) => ImdbPageParser.Parse(body, facts);
 
-    public Task<MetadataGatheringResult> GatherAsync(MetadataTarget target, IDictionary<string, string> properties,
+    public Task<MetadataGatheringResult> GatherAsync(MetadataTarget target, IDictionary<string, object> properties,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (!properties.TryGetValue("ContentType", out var value) ||
-            !MediaTypeHeaderValue.TryParse(value, out var contentType) ||
+            !MediaTypeHeaderValue.TryParse(value as string, out var contentType) ||
             contentType.MediaType is not { } mediaType ||
             !mediaType.StartsWith("video/", StringComparison.OrdinalIgnoreCase) ||
             mediaType.AsSpan("video/".Length).Contains('*'))
@@ -81,9 +81,10 @@ public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
                 "the source requires a video file with a resolved MIME type"));
         }
 
-        return TitleLookup.GatherAsync(http, SourceId, ResolveUrl(target, properties),
-            TitleLookup.ReadQuery(target, properties), Hosts, GetDetailUrl,
-            Parse, cancellationToken);
+        var textProperties = TitleLookup.ReadTextProperties(properties);
+        return TitleLookup.GatherAsync(http, SourceId, ResolveUrl(target, textProperties),
+            TitleLookup.ReadQuery(target, textProperties), Hosts, GetDetailUrl,
+            Parse, properties, cancellationToken);
     }
 
     private static string? ReadStoredId(IDictionary<string, string>? properties, string key)

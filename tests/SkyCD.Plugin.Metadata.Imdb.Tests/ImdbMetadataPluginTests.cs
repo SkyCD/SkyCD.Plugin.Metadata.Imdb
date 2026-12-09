@@ -87,7 +87,7 @@ public class ImdbMetadataPluginTests
     {
         var http = new StubMetadataHttpClient("");
         var target = direct ? MetadataTarget.Url("https://www.imdb.com/title/tt0133093/") : MetadataTarget.Text("Example Film");
-        var properties = new Dictionary<string, string>();
+        var properties = new Dictionary<string, object>();
         if (contentType is not null) properties["ContentType"] = contentType;
 
         var result = await new ImdbMetadataPlugin(http).GatherAsync(target, properties, CancellationToken.None);
@@ -204,13 +204,14 @@ public class ImdbMetadataPluginTests
         var plugin = new ImdbMetadataPlugin(http);
         var request = MetadataTarget.Url("https://www.imdb.com/title/tt0133093/");
 
-        var result = await plugin.GatherAsync(request, OnlineMetadataTestRequest.VideoProperties(), CancellationToken.None);
+        var properties = OnlineMetadataTestRequest.VideoProperties();
+        var result = await plugin.GatherAsync(request, properties, CancellationToken.None);
 
         Assert.True(result.Succeeded);
         Assert.Equal("imdb", result.SourceId);
         Assert.Equal(request.Value, result.SourceUrl);
         Assert.Equal(request.Value, http.Requested.Single());
-        Assert.Equal("The Matrix", result.Facts["Title"]);
+        Assert.Equal("The Matrix", Assert.IsType<string>(properties["Title"]));
     }
 
     [Fact]
@@ -240,12 +241,13 @@ public class ImdbMetadataPluginTests
         });
         IMetadataGatherer plugin = new ImdbMetadataPlugin(http);
 
+        var properties = OnlineMetadataTestRequest.VideoProperties();
         var result = await plugin.GatherAsync(MetadataTarget.Text("The Matrix"),
-            OnlineMetadataTestRequest.VideoProperties(), CancellationToken.None);
+            properties, CancellationToken.None);
 
         Assert.True(result.Succeeded, result.Error);
         Assert.Equal(detailUrl, result.SourceUrl);
-        Assert.Equal("The Matrix", result.Facts["Title"]);
+        Assert.Equal("The Matrix", Assert.IsType<string>(properties["Title"]));
         Assert.Equal([searchUrl, detailUrl], http.Requested);
     }
 
@@ -289,10 +291,11 @@ public class ImdbMetadataPluginTests
         using var cancellation = new CancellationTokenSource();
         var request = MetadataTarget.Url("https://www.imdb.com/title/tt0133093/");
 
-        var result = await plugin.GatherAsync(request, OnlineMetadataTestRequest.VideoProperties(), cancellation.Token);
+        var properties = OnlineMetadataTestRequest.VideoProperties();
+        var result = await plugin.GatherAsync(request, properties, cancellation.Token);
 
         Assert.True(result.Succeeded, result.Error);
-        Assert.Equal("The Matrix", result.Facts["Title"]);
+        Assert.Equal("The Matrix", Assert.IsType<string>(properties["Title"]));
         var sent = Assert.Single(http.Requests);
         Assert.Equal("https://www.imdb.com/title/tt0133093/", sent.Uri?.AbsoluteUri);
         Assert.Equal(System.Net.Http.HttpMethod.Get, sent.Method);
