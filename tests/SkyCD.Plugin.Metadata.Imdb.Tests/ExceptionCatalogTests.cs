@@ -14,7 +14,7 @@ public sealed class ExceptionCatalogTests
     public void RegistersAllTypedLookupFailures(string culture)
     {
         Assert.Single(typeof(ImdbMetadataPlugin).GetConstructors());
-        var registry = new RecordingTranslationRegistry();
+        var registry = new RecordingTranslationService();
         _ = new ImdbMetadataPlugin(new StubMetadataHttpClient(_ => null!), registry);
 
         var catalog = Assert.IsType<EmbeddedTranslationCatalog>(registry.Catalog);
