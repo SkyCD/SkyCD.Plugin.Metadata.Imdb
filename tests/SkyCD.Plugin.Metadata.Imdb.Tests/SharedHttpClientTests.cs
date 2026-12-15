@@ -27,7 +27,7 @@ public sealed class SharedHttpClientTests
         using var client = new HttpClient(handler);
         var network = new TestNetworkAvailability(false);
         var http = new SharedHttpClient(client, TimeProvider.System, HostVersion, network);
-        var plugin = new ImdbMetadataPlugin(http, new RecordingTranslationRegistry());
+        var plugin = new ImdbMetadataPlugin(http, new RecordingTranslationService());
         var request = MetadataTarget.Url("https://www.imdb.com/title/tt1234567/");
         using var cancellation = new CancellationTokenSource();
 
