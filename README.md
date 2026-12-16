@@ -60,7 +60,3 @@ with a resolved file type, so audio or document entries are skipped.
   and `dotnet pack src/SkyCD.Plugin.Metadata.Imdb/SkyCD.Plugin.Metadata.Imdb.csproj -c Release`.
 
 A version tag prefixed with `v` runs the shared plugin release checks and publishes the package.
-
-## License
-
-[MIT](LICENSE)
