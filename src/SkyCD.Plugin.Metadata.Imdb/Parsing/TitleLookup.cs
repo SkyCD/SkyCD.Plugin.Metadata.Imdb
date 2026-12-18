@@ -9,7 +9,7 @@ using AngleSharp.Dom;
 using SkyCD.SDK.Capabilities.Media;
 using SkyCD.SDK.Capabilities.Networking;
 
-namespace SkyCD.Plugin.OnlineMetadata.Parsing;
+namespace SkyCD.Plugin.Metadata.Imdb.Parsing;
 
 /// <summary>Resolves exact title searches to a single provider detail page before parsing metadata.</summary>
 internal static class TitleLookup

@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 
-namespace SkyCD.Plugin.OnlineMetadata.Parsing;
+namespace SkyCD.Plugin.Metadata.Imdb.Parsing;
 
 /// <summary>
 /// Extracts common media facts from arbitrary HTML using AngleSharp: Open Graph / description meta tags and,
