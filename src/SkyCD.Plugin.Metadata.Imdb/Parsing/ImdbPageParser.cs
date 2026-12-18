@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using SkyCD.Plugin.OnlineMetadata.Parsing;
 
 namespace SkyCD.Plugin.Metadata.Imdb.Parsing;
 
