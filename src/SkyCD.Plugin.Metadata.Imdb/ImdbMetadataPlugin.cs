@@ -8,7 +8,6 @@ using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.Media;
-using SkyCD.SDK.Capabilities.Networking;
 using SkyCD.Plugin.Metadata.Imdb.Parsing;
 
 namespace SkyCD.Plugin.Metadata.Imdb;
@@ -25,9 +24,9 @@ public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
 
     private static readonly string[] Hosts = ["imdb.com"];
 
-    private readonly IHttpClient http;
+    private readonly IHttpClientService http;
 
-    public ImdbMetadataPlugin(IHttpClient http, ITranslationService registry)
+    public ImdbMetadataPlugin(IHttpClientService http, ITranslationService registry)
     {
         this.http = http ?? throw new ArgumentNullException(nameof(http));
         ArgumentNullException.ThrowIfNull(registry);
