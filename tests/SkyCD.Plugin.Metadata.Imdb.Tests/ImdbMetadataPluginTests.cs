@@ -27,7 +27,7 @@ public class ImdbMetadataPluginTests
         properties[key] = id;
 
         properties.Remove("ContentType");
-        using var input = new MetadataGatheringInput { Query = "Example", MimeType = "video/mp4" };
+        using var input = new MetadataGatheringInput { MimeType = "video/mp4" };
         var result = await new ImdbMetadataPlugin(http, new RecordingTranslationService())
             .GatherAsync(input, properties, CancellationToken.None);
 
@@ -71,7 +71,7 @@ public class ImdbMetadataPluginTests
     public async Task CatalogLookupSkipsTitleSearchWithoutConfirmedId()
     {
         var http = new StubMetadataHttpClient("");
-        var target = new MetadataGatheringInput { Query = "Example" };
+        var target = new MetadataGatheringInput();
         var properties = OnlineMetadataTestRequest.VideoProperties();
         properties["FileName"] = "Example.mkv";
 
@@ -89,7 +89,7 @@ public class ImdbMetadataPluginTests
     public async Task GatherSkipsIneligibleFilesBeforeMakingRequests(string? contentType, bool direct)
     {
         var http = new StubMetadataHttpClient("");
-        var target = direct ? new MetadataGatheringInput { Path = "https://www.imdb.com/title/tt0133093/" } : new MetadataGatheringInput { Query = "Example Film" };
+        var target = direct ? new MetadataGatheringInput { Path = "https://www.imdb.com/title/tt0133093/" } : new MetadataGatheringInput();
         var properties = new Dictionary<string, object>();
         if (contentType is not null) properties["ContentType"] = contentType;
 
@@ -165,9 +165,10 @@ public class ImdbMetadataPluginTests
     {
         const string detailUrl = "https://www.imdb.com/title/tt0133093/";
         var http = new StubMetadataHttpClient(OnlineMetadataFixtures.Read("imdb-title.html"));
-        var request = new MetadataGatheringInput { Query = "The Matrix" };
+        var request = new MetadataGatheringInput();
         var properties = OnlineMetadataTestRequest.VideoProperties();
         properties["ImdbId"] = id;
+        properties["Title"] = "The Matrix";
 
         var result = await new ImdbMetadataPlugin(http, new RecordingTranslationService()).GatherAsync(request, properties, CancellationToken.None);
 
@@ -183,8 +184,9 @@ public class ImdbMetadataPluginTests
     [InlineData("tt0133093/other")]
     public void AbsentOrMalformedStoredIdFallsBackToTheSearchPage(string? id)
     {
-        var request = new MetadataGatheringInput { Query = "The Matrix" };
-        var properties = id is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["ImdbId"] = id };
+        var request = new MetadataGatheringInput();
+        var properties = new Dictionary<string, string> { ["Title"] = "The Matrix" };
+        if (id is not null) properties["ImdbId"] = id;
 
         Assert.Equal("https://www.imdb.com/find/?q=The%20Matrix&s=tt", Plugin().ResolveUrl(request, properties));
     }
@@ -243,7 +245,8 @@ public class ImdbMetadataPluginTests
         IMetadataGatherer plugin = new ImdbMetadataPlugin(http, new RecordingTranslationService());
 
         var properties = OnlineMetadataTestRequest.VideoProperties();
-        var result = await plugin.GatherAsync(new MetadataGatheringInput { Query = "The Matrix" },
+        properties["Title"] = "The Matrix";
+        var result = await plugin.GatherAsync(new MetadataGatheringInput(),
             properties, CancellationToken.None);
 
         Assert.False(result.Skipped);
@@ -269,7 +272,7 @@ public class ImdbMetadataPluginTests
         var plugin = new ImdbMetadataPlugin(http, new RecordingTranslationService());
 
         var result = await Assert.ThrowsAsync<NoUniqueTitleMatchException>(() =>
-            plugin.GatherAsync(new MetadataGatheringInput { Query = query }, OnlineMetadataTestRequest.VideoProperties(), CancellationToken.None));
+            plugin.GatherAsync(new MetadataGatheringInput(), VideoPropertiesWithTitle(query), CancellationToken.None));
         Assert.Single(http.Requested);
     }
 
@@ -278,7 +281,7 @@ public class ImdbMetadataPluginTests
     {
         var result = await Assert.ThrowsAsync<LookupRequestFailedException>(() =>
             new ImdbMetadataPlugin(new StubMetadataHttpClient(_ => null!), new RecordingTranslationService())
-                .GatherAsync(new MetadataGatheringInput { Query = "The Matrix" }, OnlineMetadataTestRequest.VideoProperties(), CancellationToken.None));
+                .GatherAsync(new MetadataGatheringInput(), VideoPropertiesWithTitle("The Matrix"), CancellationToken.None));
         Assert.Contains("HttpRequestException", result.Message);
     }
 
@@ -312,5 +315,12 @@ public class ImdbMetadataPluginTests
             Assert.Single(plugin.Capabilities.OfType<IMetadataGatherer>()));
         Assert.Equal("imdb", capability.SourceId);
         Assert.Contains("imdb.com", capability.KnownHosts);
+    }
+
+    private static Dictionary<string, object> VideoPropertiesWithTitle(string title)
+    {
+        var properties = OnlineMetadataTestRequest.VideoProperties();
+        properties["Title"] = title;
+        return properties;
     }
 }

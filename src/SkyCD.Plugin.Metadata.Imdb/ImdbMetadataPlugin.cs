@@ -64,9 +64,9 @@ public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
         if ((ReadStoredId(properties, "ImdbId") ?? ReadStoredId(properties, "ScannedImdbId") ??
              ReadStoredId(properties, "SeriesImdbId")) is { } id)
             return $"https://www.imdb.com/title/tt{id}/";
-        // Catalog enrichment uses confirmed identifiers. Explicit title requests remain available.
+        // Catalog enrichment uses confirmed identifiers. Title metadata can identify entries without a catalog filename.
         if (properties?.ContainsKey("FileName") == true) return null;
-        var query = TitleLookup.ReadQuery(input, properties);
+        var query = TitleLookup.ReadTitle(properties);
         if (!string.IsNullOrWhiteSpace(query))
             return $"https://www.imdb.com/find/?q={Uri.EscapeDataString(query.Trim())}&s=tt";
         return null;
@@ -92,7 +92,7 @@ public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
 
         var textProperties = TitleLookup.ReadTextProperties(properties);
         return TitleLookup.GatherAsync(http, SourceId, ResolveUrl(input, textProperties),
-            TitleLookup.ReadQuery(input, textProperties), Hosts, GetDetailUrl,
+            TitleLookup.ReadTitle(textProperties), Hosts, GetDetailUrl,
             Parse, properties, cancellationToken);
     }
 

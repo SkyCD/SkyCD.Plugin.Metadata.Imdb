@@ -18,8 +18,8 @@ internal static class TitleLookup
         properties.Where(pair => pair.Value is string)
             .ToDictionary(pair => pair.Key, pair => (string)pair.Value, StringComparer.OrdinalIgnoreCase);
 
-    public static string? ReadQuery(MetadataGatheringInput input, IDictionary<string, string>? properties) =>
-        input.Query ?? (properties?.TryGetValue("Query", out var query) == true ? query : null);
+    public static string? ReadTitle(IDictionary<string, string>? properties) =>
+        properties?.TryGetValue("Title", out var title) == true ? title : null;
 
     public static string ReadSuggestionTitle(string fileName, IReadOnlyDictionary<string, string> properties) =>
         properties.TryGetValue("Title", out var title) && !string.IsNullOrWhiteSpace(title)
