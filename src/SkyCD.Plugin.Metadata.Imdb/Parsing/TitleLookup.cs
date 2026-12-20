@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AngleSharp.Dom;
 using SkyCD.SDK.Capabilities.Media;
-using SkyCD.SDK.Capabilities.Networking;
+using SkyCD.SDK.Services;
 
 namespace SkyCD.Plugin.Metadata.Imdb.Parsing;
 
@@ -38,7 +38,7 @@ internal static class TitleLookup
 
     public static bool IsNumericId(string? id) => !string.IsNullOrEmpty(id) && id.All(char.IsAsciiDigit);
 
-    public static async Task<IReadOnlyList<OnlineMetadataCandidate>> SearchAsync(IHttpClient http,
+    public static async Task<IReadOnlyList<OnlineMetadataCandidate>> SearchAsync(IHttpClientService http,
         Uri searchUrl, string query, string[] hosts, Func<Uri, string?> readId, CancellationToken cancellationToken)
     {
         var document = PageMeta.Parse(await http.GetStringAsync(searchUrl, cancellationToken).ConfigureAwait(false));
@@ -80,7 +80,7 @@ internal static class TitleLookup
     }
 
     public static async Task<MetadataGatheringResult> GatherAsync(
-        IHttpClient http, string sourceId, string? url, string? query, string[] hosts, Func<Uri, string?> detailUrl,
+        IHttpClientService http, string sourceId, string? url, string? query, string[] hosts, Func<Uri, string?> detailUrl,
         Action<string, Dictionary<string, string>> parse, IDictionary<string, object> properties,
         CancellationToken cancellationToken)
     {
