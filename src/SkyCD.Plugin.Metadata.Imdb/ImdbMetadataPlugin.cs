@@ -57,16 +57,16 @@ public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
             Hosts, static uri => TitleLookup.ReadNumericPathId(uri, "/title/tt"), cancellationToken);
     }
 
-    internal string? ResolveUrl(MetadataTarget target, IDictionary<string, string>? properties = null)
+    internal string? ResolveUrl(MetadataGatheringInput input, IDictionary<string, string>? properties = null)
     {
-        if (target.Kind == MetadataTargetKind.Url && TitleLookup.IsDetailUrl(target.Value, Hosts, GetDetailUrl))
-            return target.Value;
+        if (TitleLookup.IsDetailUrl(input.Path, Hosts, GetDetailUrl))
+            return input.Path;
         if ((ReadStoredId(properties, "ImdbId") ?? ReadStoredId(properties, "ScannedImdbId") ??
              ReadStoredId(properties, "SeriesImdbId")) is { } id)
             return $"https://www.imdb.com/title/tt{id}/";
-        // Catalog enrichment uses confirmed identifiers. Explicit title requests remain available.
+        // Catalog enrichment uses confirmed identifiers. Title metadata can identify entries without a catalog filename.
         if (properties?.ContainsKey("FileName") == true) return null;
-        var query = TitleLookup.ReadQuery(target, properties);
+        var query = TitleLookup.ReadTitle(properties);
         if (!string.IsNullOrWhiteSpace(query))
             return $"https://www.imdb.com/find/?q={Uri.EscapeDataString(query.Trim())}&s=tt";
         return null;
@@ -74,16 +74,12 @@ public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
 
     internal void Parse(string body, Dictionary<string, string> facts) => ImdbPageParser.Parse(body, facts);
 
-    public Task<MetadataGatheringResult> GatherAsync(MetadataTarget target, IDictionary<string, object> properties,
-        CancellationToken cancellationToken) =>
-        GatherAsync(target, properties, null, cancellationToken);
-
-    public Task<MetadataGatheringResult> GatherAsync(MetadataTarget target, IDictionary<string, object> properties,
-        MetadataGatheringInput? input, CancellationToken cancellationToken)
+    public Task<MetadataGatheringResult> GatherAsync(MetadataGatheringInput input, IDictionary<string, object> properties,
+        CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(input);
         cancellationToken.ThrowIfCancellationRequested();
-        var mimeType = input?.MimeType
+        var mimeType = input.MimeType
                        ?? (properties.TryGetValue(KnownPropertyKeys.MimeType, out var publishedMime) ? publishedMime as string : null)
                        ?? (properties.TryGetValue("ContentType", out var legacyMime) ? legacyMime as string : null);
         if (!MediaTypeHeaderValue.TryParse(mimeType, out var contentType) ||
@@ -95,8 +91,8 @@ public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
         }
 
         var textProperties = TitleLookup.ReadTextProperties(properties);
-        return TitleLookup.GatherAsync(http, SourceId, ResolveUrl(target, textProperties),
-            TitleLookup.ReadQuery(target, textProperties), Hosts, GetDetailUrl,
+        return TitleLookup.GatherAsync(http, SourceId, ResolveUrl(input, textProperties),
+            TitleLookup.ReadTitle(textProperties), Hosts, GetDetailUrl,
             Parse, properties, cancellationToken);
     }
 

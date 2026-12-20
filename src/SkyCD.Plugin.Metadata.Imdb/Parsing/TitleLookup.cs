@@ -18,16 +18,15 @@ internal static class TitleLookup
         properties.Where(pair => pair.Value is string)
             .ToDictionary(pair => pair.Key, pair => (string)pair.Value, StringComparer.OrdinalIgnoreCase);
 
-    public static string? ReadQuery(MetadataTarget target, IDictionary<string, string>? properties) =>
-        target.Kind == MetadataTargetKind.Text ? target.Value
-            : properties?.TryGetValue("Query", out var query) == true ? query : null;
+    public static string? ReadTitle(IDictionary<string, string>? properties) =>
+        properties?.TryGetValue("Title", out var title) == true ? title : null;
 
     public static string ReadSuggestionTitle(string fileName, IReadOnlyDictionary<string, string> properties) =>
         properties.TryGetValue("Title", out var title) && !string.IsNullOrWhiteSpace(title)
             ? title.Trim() : Path.GetFileNameWithoutExtension(fileName);
 
     public static bool IsDetailUrl(string? url, string[] hosts, Func<Uri, string?> detailUrl) =>
-        MetadataTarget.MatchesHost(url, hosts) && detailUrl(new Uri(url!)) is not null;
+        MatchesHost(url, hosts) && detailUrl(new Uri(url!)) is not null;
 
     public static string? ReadNumericPathId(Uri uri, string prefix)
     {
@@ -50,7 +49,7 @@ internal static class TitleLookup
         {
             var label = NormalizeTitle(link.TextContent);
             if (label.Length == 0 || !Uri.TryCreate(searchUrl, link.GetAttribute("href"), out var uri) ||
-                !MetadataTarget.MatchesHost(uri.AbsoluteUri, hosts))
+                !MatchesHost(uri.AbsoluteUri, hosts))
                 continue;
 
             var id = readId(uri);
@@ -140,7 +139,7 @@ internal static class TitleLookup
             if (!string.Equals(title, NormalizeTitle(link.TextContent), StringComparison.OrdinalIgnoreCase) ||
                 string.IsNullOrWhiteSpace(href) ||
                 !Uri.TryCreate(searchUrl, href, out var uri) ||
-                !MetadataTarget.MatchesHost(uri.AbsoluteUri, hosts) ||
+                !MatchesHost(uri.AbsoluteUri, hosts) ||
                 detailUrl(uri) is not { } candidate)
             {
                 continue;
@@ -155,4 +154,13 @@ internal static class TitleLookup
 
     private static string NormalizeTitle(string title) =>
         string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static bool MatchesHost(string? url, string[] hosts)
+    {
+        if (url is null || !Flurl.Url.IsValid(url)) return false;
+        var parsed = new Uri(url);
+        return (parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps) &&
+            hosts.Any(host => parsed.Host.Equals(host, StringComparison.OrdinalIgnoreCase) ||
+                parsed.Host.EndsWith("." + host, StringComparison.OrdinalIgnoreCase));
+    }
 }
