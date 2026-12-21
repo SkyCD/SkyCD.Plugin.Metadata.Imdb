@@ -6,8 +6,9 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using AngleSharp.Dom;
-using SkyCD.SDK.Capabilities.Media;
-using SkyCD.SDK.Services;
+using SkyCD.SDK.Scanning.Metadata.Gathering;
+using SkyCD.SDK.Scanning.Metadata.Suggestions;
+using SkyCD.SDK.Networking;
 
 namespace SkyCD.Plugin.Metadata.Imdb.Parsing;
 
@@ -37,14 +38,14 @@ internal static class TitleLookup
 
     public static bool IsNumericId(string? id) => !string.IsNullOrEmpty(id) && id.All(char.IsAsciiDigit);
 
-    public static async Task<IReadOnlyList<OnlineMetadataCandidate>> SearchAsync(IHttpClientService http,
+    public static async Task<IReadOnlyList<MetadataSuggestion>> SearchAsync(IHttpClientService http,
         Uri searchUrl, string query, string[] hosts, Func<Uri, string?> readId, CancellationToken cancellationToken)
     {
         var document = PageMeta.Parse(await http.GetStringAsync(searchUrl, cancellationToken).ConfigureAwait(false));
         if (document is null) return [];
 
         var title = NormalizeTitle(query);
-        var candidates = new Dictionary<string, OnlineMetadataCandidate>(StringComparer.Ordinal);
+        var candidates = new Dictionary<string, MetadataSuggestion>(StringComparer.Ordinal);
         foreach (var link in document.QuerySelectorAll("a[href]"))
         {
             var label = NormalizeTitle(link.TextContent);

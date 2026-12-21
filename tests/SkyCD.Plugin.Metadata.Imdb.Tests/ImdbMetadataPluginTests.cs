@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.Media;
+using SkyCD.SDK.Scanning.Metadata.Gathering;
 using SkyCD.Plugin.Runtime.Factories;
 using Xunit;
 using SkyCD.TestSupport;
@@ -242,7 +242,7 @@ public class ImdbMetadataPluginTests
             detailUrl => OnlineMetadataFixtures.Read("imdb-title.html"),
             _ => null
         });
-        IMetadataGatherer plugin = new ImdbMetadataPlugin(http, new RecordingTranslationService());
+        IMetadataGathererCapability plugin = new ImdbMetadataPlugin(http, new RecordingTranslationService());
 
         var properties = OnlineMetadataTestRequest.VideoProperties();
         properties["Title"] = "The Matrix";
@@ -312,7 +312,7 @@ public class ImdbMetadataPluginTests
 
         Assert.Equal("skycd.metadata-imdb", plugin.Id);
         var capability = Assert.IsType<ImdbMetadataPlugin>(
-            Assert.Single(plugin.Capabilities.OfType<IMetadataGatherer>()));
+            Assert.Single(plugin.Capabilities.OfType<IMetadataGathererCapability>()));
         Assert.Equal("imdb", capability.SourceId);
         Assert.Contains("imdb.com", capability.KnownHosts);
     }
