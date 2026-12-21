@@ -1,13 +1,14 @@
-using SkyCD.SDK.Services;
-using SkyCD.Plugin.Metadata.Imdb.Exceptions;
 using SkyCD.SDK.Localization;
-using SkyCD.SDK.Properties;
+using SkyCD.SDK.Networking;
+using SkyCD.Plugin.Metadata.Imdb.Exceptions;
+using SkyCD.SDK.Database.Catalog.Properties;
 using System;
 using System.Collections.Generic;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.Media;
+using SkyCD.SDK.Scanning.Metadata.Gathering;
+using SkyCD.SDK.Scanning.Metadata.Suggestions;
 using SkyCD.Plugin.Metadata.Imdb.Parsing;
 
 namespace SkyCD.Plugin.Metadata.Imdb;
@@ -17,7 +18,7 @@ namespace SkyCD.Plugin.Metadata.Imdb;
 /// Facts come primarily from the embedded JSON-LD and Open Graph data IMDb
 /// serves, with a light genre-anchor pass layered on when those are absent.
 /// </summary>
-public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
+public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
 {
     /// <summary>Stable source id shared with saved GenDesc settings and template variables.</summary>
     public const string SourceIdValue = "imdb";
@@ -42,15 +43,15 @@ public sealed class ImdbMetadataPlugin : IProvidesMetadataSuggestions
 
     public string ProviderIdProperty => "ImdbId";
 
-    public Task<IReadOnlyList<OnlineMetadataCandidate>> SuggestAsync(string fileName,
+    public Task<IReadOnlyList<MetadataSuggestion>> SuggestAsync(string fileName,
         IReadOnlyDictionary<string, string> properties, CancellationToken cancellationToken)
     {
         var title = TitleLookup.ReadSuggestionTitle(fileName, properties);
         if (ReadStoredId(properties.GetValueOrDefault("ScannedImdbId")) is { } scannedId)
-            return Task.FromResult<IReadOnlyList<OnlineMetadataCandidate>>([new(scannedId, title, null, false)]);
+            return Task.FromResult<IReadOnlyList<MetadataSuggestion>>([new(scannedId, title, null, false)]);
 
         if (string.IsNullOrWhiteSpace(title))
-            return Task.FromResult<IReadOnlyList<OnlineMetadataCandidate>>([]);
+            return Task.FromResult<IReadOnlyList<MetadataSuggestion>>([]);
 
         var query = Uri.EscapeDataString(title);
         return TitleLookup.SearchAsync(http, new Uri($"https://www.imdb.com/find/?q={query}&s=tt"), title,
