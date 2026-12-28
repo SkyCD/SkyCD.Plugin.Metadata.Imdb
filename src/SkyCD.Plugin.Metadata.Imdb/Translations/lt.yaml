@@ -21,6 +21,5 @@ options:
   download_complete: "IMDb duomenys paruošti."
   download_busy: "IMDb duomenys jau naujinami."
   download_failed: "Nepavyko atnaujinti IMDb duomenų. Patikrinkite ryšį ir bandykite dar kartą."
-  download_title: "Atsisiunčiami IMDb duomenys"
   cancel: "Atšaukti"
   download_canceled: "IMDb duomenų atsisiuntimas atšauktas."

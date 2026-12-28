@@ -5,7 +5,10 @@
         <TextBlock x:Name="ScheduleLabel" />
         <ComboBox x:Name="Schedule" HorizontalAlignment="Stretch" />
         <TextBlock x:Name="RefreshHelp" TextWrapping="Wrap" />
-        <Button x:Name="Download" Classes="text-action" HorizontalAlignment="Right" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{DynamicResource SkySpaceXs}">
+            <Button x:Name="Download" Classes="text-action" />
+            <Button x:Name="CancelDownload" Classes="text-action" IsVisible="False" />
+        </StackPanel>
         <TextBlock x:Name="DownloadStatus" TextWrapping="Wrap" IsVisible="False"
                    AutomationProperties.LiveSetting="Polite" />
     </StackPanel>

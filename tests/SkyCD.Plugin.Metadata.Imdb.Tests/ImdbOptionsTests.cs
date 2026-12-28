@@ -4,7 +4,11 @@ using Avalonia.Headless;
 using Avalonia.Themes.Simple;
 using SkyCD.Plugin.Metadata.Imdb.Configuration;
 using SkyCD.Plugin.Metadata.Imdb.Sources;
-using SkyCD.UI.Dialogs;
+using SkyCD.SDK.UI;
+using SkyCD.SDK.UI.Catalog.Columns;
+using SkyCD.SDK.UI.Configuration;
+using SkyCD.SDK.UI.StatusBar;
+using System.Collections.Generic;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
@@ -27,8 +31,7 @@ public static class ImdbOptionsTestApp
         {
             Styles.Add(new SimpleTheme());
             Resources["SkySpaceSm"] = 8d;
-            Resources["SkySpaceMd"] = 12d;
-            Resources["SkyInsetLg"] = new Thickness(16);
+            Resources["SkySpaceXs"] = 4d;
         }
     }
 }
@@ -71,20 +74,21 @@ public sealed class ImdbOptionsTests
                   "tt0133093\tmovie\tThe Matrix\tThe Matrix\t0\t1999\t\\N\t136\tAction,Sci-Fi\n"))
         });
         var refresh = new ImdbRefreshTask(http, new ImdbMetadataPluginTests.OnlineNetwork(), database, directory);
-        var plugin = new ImdbMetadataPlugin(new RecordingTranslationService(), database, directory, refresh: refresh);
+        var ui = new TestUi();
+        var plugin = new ImdbMetadataPlugin(new RecordingTranslationService(), database, directory, ui, refresh);
         var page = Assert.Single(plugin.ConfigurationPages).Value;
         using var session = await page.CreatePageAsync();
         var view = Assert.IsAssignableFrom<UserControl>(session.Content);
-        await ContentDialog.ShowAsync("", 1, 1, _ => throw new InvalidOperationException("Unexpected modal owner"));
         using var window = new TestWindow(view);
         var schedule = view.FindControl<ComboBox>("Schedule")!;
         var button = view.FindControl<Button>("Download")!;
         var status = view.FindControl<TextBlock>("DownloadStatus")!;
+        var cancel = view.FindControl<Button>("CancelDownload")!;
         Assert.Empty(window.Owner.OwnedWindows);
         Assert.Equal(0, schedule.SelectedIndex);
         Assert.Equal(4, schedule.ItemCount);
         Assert.False(session.IsChanged);
-        Assert.True(schedule.Bounds.Bottom <= button.Bounds.Top);
+        Assert.True(schedule.Bounds.Bottom <= ((StackPanel)button.Parent!).Bounds.Top);
 
         schedule.SelectedIndex = (int)ImdbRefreshSchedule.Weekly;
         Assert.True(session.IsChanged);
@@ -94,14 +98,20 @@ public sealed class ImdbOptionsTests
         http.BeforeResponse = allowDownload.Task;
         var complete = WaitForStatus("options.download_complete");
         Click(button);
-        var dialog = await WaitForDialog();
-        Assert.False(window.Owner.IsEnabled);
-        Assert.True(((UserControl)dialog.Content!).FindControl<ProgressBar>("DownloadProgress")!.IsIndeterminate);
-        Assert.True(((UserControl)dialog.Content!).FindControl<Button>("CancelDownload")!.IsVisible);
+        var progress = Assert.Single(ui.Progress);
+        Assert.Equal(100, progress.Maximum);
+        Assert.Equal("options.downloading", progress.Text);
+        Assert.Equal(new double[] { 1 }, progress.Values);
+        Assert.False(progress.IsDisposed);
+        Assert.True(window.Owner.IsEnabled);
+        Assert.Empty(window.Owner.OwnedWindows);
+        Assert.True(cancel.IsVisible);
         Assert.False(button.IsEnabled);
         allowDownload.SetResult();
         await complete;
-        Assert.True(window.Owner.IsEnabled);
+        Assert.Equal(new double[] { 1, 70, 100 }, progress.Values);
+        Assert.True(progress.IsDisposed);
+        Assert.False(cancel.IsVisible);
         Assert.Equal(2, http.Requests.Count);
         Assert.Equal(ImdbRefreshSchedule.Manual, database.Settings.Get().EffectiveSchedule);
         var imported = database.Settings.Get().LastSuccessfulImportUtc;
@@ -114,15 +124,16 @@ public sealed class ImdbOptionsTests
         Click(button);
         await failed;
         Assert.True(button.IsEnabled);
+        Assert.True(ui.Progress[1].IsDisposed);
         Assert.Empty(window.Owner.OwnedWindows);
 
         http.ReturnUnavailable = false;
         http.WaitForCancellation = true;
         var canceled = WaitForStatus("options.download_canceled");
         Click(button);
-        var cancel = ((UserControl)(await WaitForDialog()).Content!).FindControl<Button>("CancelDownload")!;
         Click(cancel);
         await canceled;
+        Assert.True(ui.Progress[2].IsDisposed);
         Assert.Empty(window.Owner.OwnedWindows);
         Assert.Equal(imported, database.Settings.Get().LastSuccessfulImportUtc);
 
@@ -134,14 +145,6 @@ public sealed class ImdbOptionsTests
         schedule.SelectedIndex = (int)ImdbRefreshSchedule.Manual;
         await session.AbortAsync();
         Assert.Equal(ImdbRefreshSchedule.Weekly, database.Settings.Get().EffectiveSchedule);
-
-        async Task<Window> WaitForDialog()
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            while (window.Owner.OwnedWindows.Count == 0)
-                await Task.Delay(10, timeout.Token);
-            return Assert.Single(window.Owner.OwnedWindows);
-        }
 
         Task WaitForStatus(string key)
         {
@@ -164,6 +167,38 @@ public sealed class ImdbOptionsTests
         using (var writer = new StreamWriter(new GZipStream(buffer, CompressionMode.Compress, leaveOpen: true)))
             writer.Write(text);
         return buffer.ToArray();
+    }
+
+    private sealed class TestUi : IUserInterfaceService
+    {
+        public IReadOnlyList<IDetailsColumn> AvailableDetailsColumns => [];
+        public IReadOnlyDictionary<string, IPluginConfigurationPage> AvailableConfigurationPages { get; } =
+            new Dictionary<string, IPluginConfigurationPage>();
+
+        internal List<RecordedProgress> Progress { get; } = [];
+
+        public Task NotifyAsync(string message, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public IDisposable ShowStatusMessage(string text) => throw new NotSupportedException();
+
+        public IStatusBarProgress ShowStatusProgressBar(double? maximum = null, string? text = null)
+        {
+            var progress = new RecordedProgress(maximum, text);
+            Progress.Add(progress);
+            return progress;
+        }
+    }
+
+    private sealed class RecordedProgress(double? maximum, string? text) : IStatusBarProgress
+    {
+        internal double? Maximum { get; } = maximum;
+        internal string? Text { get; } = text;
+        internal List<double> Values { get; } = [];
+        internal bool IsDisposed { get; private set; }
+
+        public void Report(double value) => Values.Add(value);
+        public void Dispose() => IsDisposed = true;
     }
 
     private sealed class TestWindow : IDisposable

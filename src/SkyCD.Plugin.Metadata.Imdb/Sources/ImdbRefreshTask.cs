@@ -39,10 +39,11 @@ public sealed class ImdbRefreshTask : IBackgroundTask
     public async Task RunAsync(CancellationToken cancellationToken) =>
         await RunRefreshAsync(forceDownload: false, cancellationToken).ConfigureAwait(false);
 
-    internal Task<bool> DownloadNowAsync(CancellationToken cancellationToken) =>
-        RunRefreshAsync(forceDownload: true, cancellationToken);
+    internal Task<bool> DownloadNowAsync(CancellationToken cancellationToken, Action<double>? report = null) =>
+        RunRefreshAsync(forceDownload: true, cancellationToken, report);
 
-    private async Task<bool> RunRefreshAsync(bool forceDownload, CancellationToken cancellationToken)
+    private async Task<bool> RunRefreshAsync(bool forceDownload, CancellationToken cancellationToken,
+        Action<double>? report = null)
     {
         if (!await operation.WaitAsync(0, cancellationToken).ConfigureAwait(false))
             return false;
@@ -57,7 +58,9 @@ public sealed class ImdbRefreshTask : IBackgroundTask
                 ImdbRefreshSchedule.EveryThirtyDays => TimeSpan.FromDays(30),
                 _ => (TimeSpan?)null
             };
-            var imported = await RefreshAsync(directory, interval, cancellationToken, forceDownload: forceDownload)
+            report?.Invoke(1);
+            var imported = await RefreshAsync(directory, interval, cancellationToken, forceDownload: forceDownload,
+                    report: report)
                 .ConfigureAwait(false);
             if (imported is { } timestamp)
             {
@@ -69,6 +72,7 @@ public sealed class ImdbRefreshTask : IBackgroundTask
                 }
             }
 
+            report?.Invoke(100);
             return true;
         }
         finally
@@ -78,7 +82,8 @@ public sealed class ImdbRefreshTask : IBackgroundTask
     }
 
     internal async Task<DateTimeOffset?> RefreshAsync(string directory, TimeSpan? interval,
-        CancellationToken cancellationToken, TimeProvider? clock = null, bool forceDownload = false)
+        CancellationToken cancellationToken, TimeProvider? clock = null, bool forceDownload = false,
+        Action<double>? report = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (forceDownload && !network.IsOnline)
@@ -113,6 +118,7 @@ public sealed class ImdbRefreshTask : IBackgroundTask
             {
                 await DownloadAsync(ImdbDataset.BasicsFile, staging, cancellationToken).ConfigureAwait(false);
                 await DownloadAsync(ImdbDataset.RatingsFile, staging, cancellationToken).ConfigureAwait(false);
+                report?.Invoke(70);
             }
 
             var source = download ? new ImdbDataset(staging) : local;

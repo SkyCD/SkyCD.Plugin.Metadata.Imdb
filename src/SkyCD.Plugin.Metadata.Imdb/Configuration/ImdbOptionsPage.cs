@@ -23,16 +23,16 @@ internal sealed class ImdbOptionsPage(IPluginSettingsCollection<ImdbRefreshSetti
     public Task<IPluginConfigurationPageInstance> CreatePageAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult<IPluginConfigurationPageInstance>(new Instance(settings, translations, refresh));
+        return Task.FromResult<IPluginConfigurationPageInstance>(new Instance(settings, translations, refresh, userInterface));
     }
 
     private sealed class Instance(IPluginSettingsCollection<ImdbRefreshSettings, string> settings,
-        ITranslationService translations, ImdbRefreshTask? refresh) : IPluginConfigurationPageInstance
+        ITranslationService translations, ImdbRefreshTask? refresh, IUserInterfaceService? userInterface) : IPluginConfigurationPageInstance
     {
         private ImdbRefreshSchedule saved = settings.Get().EffectiveSchedule;
         private ImdbOptionsView? view;
 
-        public object Content => view ??= new ImdbOptionsView(saved, translations, refresh);
+        public object Content => view ??= new ImdbOptionsView(saved, translations, refresh, userInterface);
         public bool IsChanged => view is not null && view.SelectedSchedule != saved;
 
         public Task<bool> ValidateAsync(CancellationToken cancellationToken = default)

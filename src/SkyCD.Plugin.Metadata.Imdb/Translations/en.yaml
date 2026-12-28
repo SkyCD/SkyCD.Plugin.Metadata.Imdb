@@ -21,6 +21,5 @@ options:
   download_complete: "IMDb data is ready."
   download_busy: "An IMDb update is already running."
   download_failed: "Could not update IMDb data. Check your connection and try again."
-  download_title: "Downloading IMDb data"
   cancel: "Cancel"
   download_canceled: "IMDb download canceled."

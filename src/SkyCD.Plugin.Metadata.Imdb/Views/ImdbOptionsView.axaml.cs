@@ -4,18 +4,18 @@ using Microsoft.Data.Sqlite;
 using SkyCD.Plugin.Metadata.Imdb.Configuration;
 using SkyCD.Plugin.Metadata.Imdb.Sources;
 using SkyCD.SDK.Localization;
-using SkyCD.UI.Dialogs;
+using SkyCD.SDK.UI;
 using System;
 using System.IO;
 using System.Net.Http;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace SkyCD.Plugin.Metadata.Imdb.Views;
 
 internal sealed partial class ImdbOptionsView : UserControl
 {
-    internal ImdbOptionsView(ImdbRefreshSchedule saved, ITranslationService translations, ImdbRefreshTask? refresh)
+    internal ImdbOptionsView(ImdbRefreshSchedule saved, ITranslationService translations, ImdbRefreshTask? refresh,
+        IUserInterfaceService? userInterface)
     {
         InitializeComponent();
         ScheduleLabel.Text = translations.Get("options.schedule");
@@ -30,34 +30,30 @@ internal sealed partial class ImdbOptionsView : UserControl
         Schedule.SelectedIndex = (int)saved;
         Download.Content = translations.Get("options.download");
         Download.IsEnabled = refresh is not null;
+        CancelDownload.Content = translations.Get("options.cancel");
         RefreshHelp.Text = translations.Get("options.refresh_help");
 
         if (refresh is null)
             return;
 
+        CancellationTokenSource? activeDownload = null;
+        CancelDownload.Click += (_, _) => activeDownload?.Cancel();
         Download.Click += async (_, _) =>
         {
-            if (TopLevel.GetTopLevel(this) is not Window)
+            if (activeDownload is not null)
                 return;
 
-            Download.IsEnabled = false;
-            DownloadStatus.IsVisible = false;
             using var cancellation = new CancellationTokenSource();
-            var shown = new TaskCompletionSource<Action>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var dialogClosed = ContentDialog.ShowAsync(translations.Get("options.download_title"), 400, 180, close =>
-            {
-                var content = new ImdbDownloadView(translations, cancellation);
-                shown.SetResult(close);
-                return content;
-            });
+            activeDownload = cancellation;
+            Download.IsEnabled = false;
+            CancelDownload.IsVisible = true;
+            DownloadStatus.IsVisible = false;
 
-            string? outcome = null;
+            string outcome;
             try
             {
-                if (await Task.WhenAny(shown.Task, dialogClosed) == dialogClosed)
-                    return;
-
-                outcome = await refresh.DownloadNowAsync(cancellation.Token)
+                using var progress = userInterface?.ShowStatusProgressBar(100, translations.Get("options.downloading"));
+                outcome = await refresh.DownloadNowAsync(cancellation.Token, progress is null ? null : progress.Report)
                     ? "options.download_complete" : "options.download_busy";
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -71,14 +67,12 @@ internal sealed partial class ImdbOptionsView : UserControl
             }
             finally
             {
-                if (!dialogClosed.IsCompleted && shown.Task.IsCompletedSuccessfully)
-                    (await shown.Task)();
-                await dialogClosed;
+                activeDownload = null;
+                CancelDownload.IsVisible = false;
                 Download.IsEnabled = true;
             }
 
-            if (outcome is not null)
-                ShowStatus(outcome);
+            ShowStatus(outcome);
         };
 
         void ShowStatus(string key)
