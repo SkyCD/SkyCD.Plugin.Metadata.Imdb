@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <ItemGroup>
         <EmbeddedResource Include="Translations/*.yaml" />
-        <PackageReference Include="Flurl" Version="4.0.0" />
         <PackageReference Include="SkyCD.SDK" Version="[$(SkyCdSdkVersion)]" PrivateAssets="all"/>
     </ItemGroup>
     <PropertyGroup>
@@ -11,17 +10,13 @@
         <Company>SkyCD</Company>
         <Authors>SkyCD</Authors>
         <AssemblyTitle>IMDb Metadata</AssemblyTitle>
-        <Description>Looks media entries up on IMDb and returns title, genre, year, runtime, cast and rating facts to description generators.</Description>
+        <Description>Looks up video metadata in IMDb datasets downloaded for personal, non-commercial use.</Description>
         <Version>0.1.7</Version>
         <RepositoryUrl>https://github.com/SkyCD/SkyCD.Plugin.Metadata.Imdb</RepositoryUrl>
         <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
     </PropertyGroup>
-    <ItemGroup>
-        <!-- Shared online metadata parsing; the same MIT parser the GenDesc and DiskExplorer plugins use. -->
-        <PackageReference Include="AngleSharp" Version="1.10.4"/>
-    </ItemGroup>
     <ItemGroup>
         <AssemblyMetadata Include="AuthorUrl" Value="https://github.com/SkyCD/SkyCD.Plugin.Metadata.Imdb"/>
         <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath=""/>

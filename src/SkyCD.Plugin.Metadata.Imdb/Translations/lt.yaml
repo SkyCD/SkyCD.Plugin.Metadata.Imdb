@@ -4,10 +4,8 @@ exceptions:
       metadata:
         imdb:
           exceptions:
-            empty_provider_response_exception: "IMDb nepateikė tinkamo atsakymo."
-            lookup_request_failed_exception: "Šaltiniui nepavyko atlikti metaduomenų paieškos."
-            missing_detail_facts_exception: "Informacijos puslapyje nėra metaduomenų."
-            missing_detail_title_exception: "Informacijos puslapyje nenurodytas pavadinimas."
             no_unique_title_match_exception: "Paieškoje nerastas vienintelis tiksliai atitinkantis pavadinimas."
             unsupported_lookup_exception: "Šaltinis negali įvykdyti šios užklausos."
             video_mime_type_required_exception: "Šaltiniui reikia vaizdo failo, kurio MIME tipas nustatytas."
+            dataset_unavailable_exception: "Nepavyko atidaryti arba perskaityti vietinio IMDb duomenų rinkinio. Patikrinkite aplanką ir atsisiųstą failą."
+            title_id_not_found_exception: "Vietiniame IMDb duomenų rinkinyje nėra šio pavadinimo identifikatoriaus."

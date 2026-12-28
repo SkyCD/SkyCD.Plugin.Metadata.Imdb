@@ -1,4 +1,3 @@
-using SkyCD.TestSupport;
 using System.Linq;
 using SkyCD.Plugin.Metadata.Imdb.Exceptions;
 using SkyCD.SDK.Localization;
@@ -15,7 +14,7 @@ public sealed class ExceptionCatalogTests
     {
         Assert.Single(typeof(ImdbMetadataPlugin).GetConstructors());
         var registry = new RecordingTranslationService();
-        _ = new ImdbMetadataPlugin(new StubMetadataHttpClient(_ => null!), registry);
+        _ = new ImdbMetadataPlugin(registry);
 
         var catalog = Assert.IsType<EmbeddedTranslationCatalog>(registry.Catalog);
         var yaml = Assert.IsType<string>(catalog.GetCatalog(culture));
