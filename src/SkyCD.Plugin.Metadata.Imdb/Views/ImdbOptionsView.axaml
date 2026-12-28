@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SkyCD.Plugin.Metadata.Imdb.Views.ImdbOptionsView">
+    <StackPanel Spacing="{DynamicResource SkySpaceSm}">
+        <TextBlock x:Name="DatasetLabel" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource SkySpaceSm}">
+            <TextBox x:Name="DatasetFolder" />
+            <Button x:Name="Browse" Grid.Column="1" Classes="text-action" />
+        </Grid>
+        <TextBlock x:Name="InvalidDirectory" TextWrapping="Wrap" IsVisible="False"
+                   Classes="caption" />
+        <CheckBox x:Name="DailyRefresh" />
+        <TextBlock x:Name="RefreshHelp" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

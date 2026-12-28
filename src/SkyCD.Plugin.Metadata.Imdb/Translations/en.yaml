@@ -9,3 +9,9 @@ exceptions:
             video_mime_type_required_exception: "The source requires a video file with a resolved MIME type."
             dataset_unavailable_exception: "The local IMDb dataset could not be opened or read. Check the dataset folder and download."
             title_id_not_found_exception: "The local IMDb dataset does not contain this title ID."
+options:
+  dataset_folder: "Dataset folder"
+  browse: "Browse"
+  daily_refresh: "Download IMDb updates daily"
+  refresh_help: "For personal, non-commercial use. Updates run while SkyCD is open."
+  invalid_directory: "Enter an absolute folder path."

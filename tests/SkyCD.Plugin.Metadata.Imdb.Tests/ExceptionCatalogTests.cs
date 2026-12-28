@@ -14,7 +14,7 @@ public sealed class ExceptionCatalogTests
     {
         Assert.Single(typeof(ImdbMetadataPlugin).GetConstructors());
         var registry = new RecordingTranslationService();
-        _ = new ImdbMetadataPlugin(registry);
+        _ = new ImdbMetadataPlugin(registry, new ImdbSettingsDatabase());
 
         var catalog = Assert.IsType<EmbeddedTranslationCatalog>(registry.Catalog);
         var yaml = Assert.IsType<string>(catalog.GetCatalog(culture));

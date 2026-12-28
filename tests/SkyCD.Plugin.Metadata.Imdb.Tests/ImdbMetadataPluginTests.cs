@@ -201,13 +201,19 @@ public sealed class ImdbMetadataPluginTests : IDisposable
     public async Task LocalImportIsReusableAfterTheDownloadsAreRemoved()
     {
         var http = new DatasetHttpClient(_ => throw new InvalidOperationException("Unexpected network request"));
-        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), null!);
-        Assert.NotNull(await refresh.RefreshAsync(directory, false, CancellationToken.None));
+        var database = new ImdbSettingsDatabase(Path.Combine(directory, "unused"));
+        var plugin = new ImdbMetadataPlugin(new RecordingTranslationService(), database);
+        var settings = database.Settings.Get();
+        settings.DatasetDirectory = directory;
+        database.Settings.Save(settings);
+
+        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), database);
+        await refresh.RunAsync(CancellationToken.None);
+        Assert.NotNull(database.Settings.Get().LastSuccessfulImportUtc);
         Assert.Null(await refresh.RefreshAsync(directory, false, CancellationToken.None));
         File.Delete(Path.Combine(directory, ImdbDataset.BasicsFile));
         File.Delete(Path.Combine(directory, ImdbDataset.RatingsFile));
 
-        var plugin = Plugin();
         var candidates = await plugin.SuggestAsync("the matrix (1999).mkv",
             new Dictionary<string, string>(), CancellationToken.None);
         Assert.Equal("0133093", Assert.Single(candidates).ProviderId);
@@ -326,7 +332,7 @@ public sealed class ImdbMetadataPluginTests : IDisposable
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
-    private ImdbMetadataPlugin Plugin() => new(new RecordingTranslationService(), directory);
+    private ImdbMetadataPlugin Plugin() => new(new RecordingTranslationService(), new ImdbSettingsDatabase(directory));
 
     private static Dictionary<string, object> VideoProperties() => new() { ["ContentType"] = "video/mp4" };
 

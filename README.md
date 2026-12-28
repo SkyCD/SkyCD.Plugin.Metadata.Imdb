@@ -31,26 +31,18 @@ Information courtesy of [IMDb](https://www.imdb.com). Used with permission.
 The plugin also publishes a [marketplace manifest](https://skycd.github.io/SkyCD.Plugin.Metadata.Imdb/plugins.json)
 and a [NuGet feed](https://skycd.github.io/SkyCD.Plugin.Metadata.Imdb/index.json) through GitHub Pages.
 
-## Dataset setup
+## IMDb Options
 
-1. Download `title.basics.tsv.gz` from the [official IMDb datasets](https://datasets.imdbws.com/).
-   Download `title.ratings.tsv.gz` as well if you want ratings.
-2. Keep the files compressed and put them in the `SkyCD/IMDb` subfolder of your local application
-   data directory. On Windows this is `%LOCALAPPDATA%\SkyCD\IMDb`. On Linux it is
-   `$XDG_DATA_HOME/SkyCD/IMDb`, or `~/.local/share/SkyCD/IMDb` when `XDG_DATA_HOME` is unset.
-   To use another location, set `SKYCD_IMDB_DATASET_DIRECTORY` to the absolute folder path
-   before starting SkyCD.
-3. Start SkyCD. The plugin imports the files in the background into its local SQLite index.
-   Existing downloads can be searched while the first import runs. Replace the compressed files
-   with fresh copies to update a manual import.
+Open **Options → IMDb** to choose a dataset folder or enable **Download IMDb updates daily**.
+Leave the folder blank to use the default location, shown in the field.
 
-### Optional daily refresh
-
-Set `SKYCD_IMDB_DAILY_REFRESH=true` before starting SkyCD to allow the plugin to download and index
-IMDb's official datasets in the background. SkyCD remembers the setting. To turn automatic
-downloads off, start SkyCD with `SKYCD_IMDB_DAILY_REFRESH=false`. The plugin checks hourly while
-SkyCD runs and downloads at most once per 24 hours after a successful refresh. It can retry a
-failed refresh at the next check.
+- **Manual setup**. Download `title.basics.tsv.gz` from the [official IMDb datasets](https://datasets.imdbws.com/).
+  Download `title.ratings.tsv.gz` as well if you want ratings. Leave the files compressed in the
+  configured folder. SkyCD indexes them in the background. Replace them with fresh copies to update
+  the index.
+- **Automatic setup and updates**. Enable **Download IMDb updates daily** and save Options.
+  The plugin checks hourly while SkyCD runs and downloads at most once per 24 hours after a
+  successful refresh. It can retry a failed refresh at the next check.
 
 The plugin keeps one active SQLite snapshot in the dataset directory. Downloads and imports use
 additional disk space while staging the replacement. Searches continue to use the previous

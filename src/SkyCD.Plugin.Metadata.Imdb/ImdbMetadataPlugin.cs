@@ -1,4 +1,8 @@
 using SkyCD.SDK.Localization;
+using SkyCD.SDK.Database.PluginData;
+using SkyCD.SDK.UI;
+using SkyCD.SDK.UI.Configuration;
+using SkyCD.Plugin.Metadata.Imdb.Configuration;
 using SkyCD.Plugin.Metadata.Imdb.Exceptions;
 using SkyCD.Plugin.Metadata.Imdb.Sources;
 using SkyCD.SDK.Database.Catalog.Properties;
@@ -16,30 +20,30 @@ using SkyCD.SDK.Scanning.Metadata.Suggestions;
 namespace SkyCD.Plugin.Metadata.Imdb;
 
 /// <summary>Looks up film and series entries in the user's local IMDb datasets.</summary>
-public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
+public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability, IPluginConfigurationCapability
 {
     /// <summary>Stable source id shared with saved GenDesc settings and template variables.</summary>
     public const string SourceIdValue = "imdb";
 
-    private const string DatasetDirectoryVariable = "SKYCD_IMDB_DATASET_DIRECTORY";
     private static readonly string[] Hosts = ["imdb.com"];
     private static readonly Regex TitleWithYear = new(@"^(?<title>.+?)\s+\((?<year>[0-9]{4})\)$");
 
-    private readonly ImdbDataset dataset;
-    private readonly ImdbIndex index;
+    private readonly IPluginSettingsCollection<ImdbRefreshSettings, string> settings;
 
-    public ImdbMetadataPlugin(ITranslationService registry) : this(registry, ReadDatasetDirectory())
-    {
-    }
-
-    internal ImdbMetadataPlugin(ITranslationService registry, string datasetDirectory)
+    public ImdbMetadataPlugin(ITranslationService registry, IPluginDatabaseService storage,
+        IUserInterfaceService? userInterface = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        dataset = new ImdbDataset(datasetDirectory);
-        index = new ImdbIndex(datasetDirectory);
+        settings = storage.GetSettingsCollection<ImdbRefreshSettings, string>();
         registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(ImdbMetadataPlugin).Assembly,
             "SkyCD.Plugin.Metadata.Imdb.Translations."));
+        ConfigurationPages = new Dictionary<string, IPluginConfigurationPage>
+        {
+            [ImdbOptionsPage.PageId] = new ImdbOptionsPage(settings, registry, userInterface)
+        };
     }
+
+    public IReadOnlyDictionary<string, IPluginConfigurationPage> ConfigurationPages { get; }
 
     public string SourceId => SourceIdValue;
 
@@ -62,6 +66,9 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
                 return [];
 
             var query = ParseTitle(title);
+            var directory = settings.Get().EffectiveDirectory;
+            var index = new ImdbIndex(directory);
+            var dataset = new ImdbDataset(directory);
             var matches = index.FindTitles(id, query.Title, query.Year, cancellationToken)
                 ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
             return matches
@@ -100,6 +107,9 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
             throw new UnsupportedLookupException();
         }
 
+        var directory = settings.Get().EffectiveDirectory;
+        var index = new ImdbIndex(directory);
+        var dataset = new ImdbDataset(directory);
         var indexedMatches = index.FindTitles(id, query.Title, query.Year, cancellationToken);
         var matches = indexedMatches ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
         if (id is not null && matches.Count == 0)
@@ -157,12 +167,4 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
     private static string? NormalizeId(string? id) =>
         !string.IsNullOrEmpty(id) && id.All(char.IsAsciiDigit) && id.TrimStart('0').Length > 0
             ? id.PadLeft(7, '0') : null;
-
-    internal static string ReadDatasetDirectory()
-    {
-        var configured = Environment.GetEnvironmentVariable(DatasetDirectoryVariable);
-        return string.IsNullOrWhiteSpace(configured)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyCD", "IMDb")
-            : configured;
-    }
 }

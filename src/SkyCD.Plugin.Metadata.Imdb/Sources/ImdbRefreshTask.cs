@@ -17,27 +17,27 @@ public sealed class ImdbRefreshTask(
     INetworkAvailability network,
     IPluginDatabaseService storage) : IBackgroundTask
 {
-    internal const string DailyRefreshVariable = "SKYCD_IMDB_DAILY_REFRESH";
-
     public int RescheduleInterval => 3600;
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var settings = storage.GetSettingsCollection<ImdbRefreshSettings, string>();
-        var configured = Environment.GetEnvironmentVariable(DailyRefreshVariable);
-        var hasOverride = bool.TryParse(configured, out var enabled);
-        var refresh = hasOverride ? enabled : settings.Get().DailyRefreshEnabled;
-        var imported = await RefreshAsync(ImdbMetadataPlugin.ReadDatasetDirectory(), refresh, cancellationToken)
+        var current = settings.Get();
+        var directory = current.EffectiveDirectory;
+        var imported = await RefreshAsync(directory, current.DailyRefreshEnabled, cancellationToken)
             .ConfigureAwait(false);
-        var updated = settings.Get();
-        if (imported is null && (!hasOverride || updated.DailyRefreshEnabled == enabled))
+        if (imported is not { } timestamp)
             return;
 
-        if (hasOverride)
-            updated.DailyRefreshEnabled = enabled;
-        if (imported is { } timestamp)
+        lock (ImdbRefreshSettings.WriteGate)
+        {
+            var updated = settings.Get();
+            if (updated.EffectiveDirectory != directory)
+                return;
+
             updated.LastSuccessfulImportUtc = timestamp.ToString("O", CultureInfo.InvariantCulture);
-        settings.Save(updated);
+            settings.Save(updated);
+        }
     }
 
     internal async Task<DateTimeOffset?> RefreshAsync(string directory, bool dailyRefresh,

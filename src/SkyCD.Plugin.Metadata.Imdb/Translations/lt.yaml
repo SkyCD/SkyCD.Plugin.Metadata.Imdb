@@ -9,3 +9,9 @@ exceptions:
             video_mime_type_required_exception: "Šaltiniui reikia vaizdo failo, kurio MIME tipas nustatytas."
             dataset_unavailable_exception: "Nepavyko atidaryti arba perskaityti vietinio IMDb duomenų rinkinio. Patikrinkite aplanką ir atsisiųstą failą."
             title_id_not_found_exception: "Vietiniame IMDb duomenų rinkinyje nėra šio pavadinimo identifikatoriaus."
+options:
+  dataset_folder: "Duomenų rinkinio aplankas"
+  browse: "Naršyti"
+  daily_refresh: "Kasdien atsisiųsti IMDb naujinius"
+  refresh_help: "Asmeniniam, nekomerciniam naudojimui. Naujinama, kai „SkyCD“ atidaryta."
+  invalid_directory: "Įveskite absoliutų aplanko kelią."
