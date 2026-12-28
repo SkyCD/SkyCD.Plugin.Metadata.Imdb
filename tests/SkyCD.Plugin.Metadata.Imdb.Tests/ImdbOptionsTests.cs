@@ -2,6 +2,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Themes.Simple;
+using SkyCD.Plugin.Metadata.Imdb.Configuration;
+using SkyCD.Plugin.Metadata.Imdb.Sources;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
 using System;
 using System.IO;
 using System.Threading;
@@ -40,45 +45,76 @@ public sealed class ImdbOptionsTests
 
     private static async Task VerifyOptionsAsync()
     {
-        var before = Path.Combine(AppContext.BaseDirectory, "previous");
-        var after = Path.Combine(AppContext.BaseDirectory, "selected");
-        var database = new ImdbSettingsDatabase(before);
-        var plugin = new ImdbMetadataPlugin(new RecordingTranslationService(), database);
+        var directory = Path.Combine(AppContext.BaseDirectory, $"options-{Guid.NewGuid():N}");
+        try
+        {
+            await VerifyOptionsAsync(directory);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static async Task VerifyOptionsAsync(string directory)
+    {
+        var database = new ImdbSettingsDatabase();
+        var http = new ImdbMetadataPluginTests.DatasetHttpClient(url => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(Compress(url.AbsolutePath.EndsWith(ImdbDataset.RatingsFile, StringComparison.Ordinal)
+                ? "tconst\taverageRating\tnumVotes\ntt0133093\t8.7\t1234\n"
+                : "tconst\ttitleType\tprimaryTitle\toriginalTitle\tisAdult\tstartYear\tendYear\truntimeMinutes\tgenres\n" +
+                  "tt0133093\tmovie\tThe Matrix\tThe Matrix\t0\t1999\t\\N\t136\tAction,Sci-Fi\n"))
+        });
+        var refresh = new ImdbRefreshTask(http, new ImdbMetadataPluginTests.OnlineNetwork(), database, directory);
+        var plugin = new ImdbMetadataPlugin(new RecordingTranslationService(), database, directory, refresh: refresh);
         var page = Assert.Single(plugin.ConfigurationPages).Value;
         using var session = await page.CreatePageAsync();
         var view = Assert.IsAssignableFrom<UserControl>(session.Content);
         using var window = new TestWindow(view);
-        var folder = view.FindControl<TextBox>("DatasetFolder")!;
-        var refresh = view.FindControl<CheckBox>("DailyRefresh")!;
-        var browse = view.FindControl<Button>("Browse")!;
-        Assert.Equal(before, folder.Text);
-        Assert.False(refresh.IsChecked);
+        var schedule = view.FindControl<ComboBox>("Schedule")!;
+        var button = view.FindControl<Button>("DownloadNow")!;
+        var status = view.FindControl<TextBlock>("DownloadStatus")!;
+        Assert.Equal(0, schedule.SelectedIndex);
+        Assert.Equal(4, schedule.ItemCount);
         Assert.False(session.IsChanged);
-        Assert.True(folder.Bounds.Right <= browse.Bounds.Left);
+        Assert.True(schedule.Bounds.Bottom <= button.Bounds.Top);
 
-        folder.Text = "relative";
-        Assert.False(await session.ValidateAsync());
-        folder.Text = after;
-        refresh.IsChecked = true;
-        Assert.True(await session.ValidateAsync());
+        schedule.SelectedIndex = (int)ImdbRefreshSchedule.Weekly;
         Assert.True(session.IsChanged);
-        Assert.Equal(before, database.Settings.Get().DatasetDirectory);
+        Assert.Equal(ImdbRefreshSchedule.Manual, database.Settings.Get().EffectiveSchedule);
 
-        var latest = database.Settings.Get();
-        latest.LastSuccessfulImportUtc = "2026-12-01T00:00:00.0000000+00:00";
-        database.Settings.Save(latest);
+        var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        status.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == TextBlock.TextProperty && status.Text == "options.download_complete")
+                complete.TrySetResult();
+        };
+        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await complete.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(2, http.Requests.Count);
+        Assert.Equal(ImdbRefreshSchedule.Manual, database.Settings.Get().EffectiveSchedule);
+        var imported = database.Settings.Get().LastSuccessfulImportUtc;
+        Assert.NotNull(imported);
+        Assert.True(button.IsEnabled);
 
         await session.CommitAsync();
         Assert.False(session.IsChanged);
-        Assert.Equal(after, database.Settings.Get().DatasetDirectory);
-        Assert.True(database.Settings.Get().DailyRefreshEnabled);
-        Assert.Null(database.Settings.Get().LastSuccessfulImportUtc);
+        Assert.Equal(ImdbRefreshSchedule.Weekly, database.Settings.Get().EffectiveSchedule);
+        Assert.Equal(imported, database.Settings.Get().LastSuccessfulImportUtc);
 
-        folder.Text = "";
-        refresh.IsChecked = false;
+        schedule.SelectedIndex = (int)ImdbRefreshSchedule.Manual;
         await session.AbortAsync();
-        Assert.Equal(after, database.Settings.Get().DatasetDirectory);
-        Assert.True(database.Settings.Get().DailyRefreshEnabled);
+        Assert.Equal(ImdbRefreshSchedule.Weekly, database.Settings.Get().EffectiveSchedule);
+    }
+
+    private static byte[] Compress(string text)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new StreamWriter(new GZipStream(buffer, CompressionMode.Compress, leaveOpen: true)))
+            writer.Write(text);
+        return buffer.ToArray();
     }
 
     private sealed class TestWindow : IDisposable

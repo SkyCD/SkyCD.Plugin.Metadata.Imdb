@@ -201,16 +201,12 @@ public sealed class ImdbMetadataPluginTests : IDisposable
     public async Task LocalImportIsReusableAfterTheDownloadsAreRemoved()
     {
         var http = new DatasetHttpClient(_ => throw new InvalidOperationException("Unexpected network request"));
-        var database = new ImdbSettingsDatabase(Path.Combine(directory, "unused"));
-        var plugin = new ImdbMetadataPlugin(new RecordingTranslationService(), database);
-        var settings = database.Settings.Get();
-        settings.DatasetDirectory = directory;
-        database.Settings.Save(settings);
-
-        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), database);
+        var database = new ImdbSettingsDatabase();
+        var plugin = new ImdbMetadataPlugin(new RecordingTranslationService(), database, directory);
+        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), database, directory);
         await refresh.RunAsync(CancellationToken.None);
         Assert.NotNull(database.Settings.Get().LastSuccessfulImportUtc);
-        Assert.Null(await refresh.RefreshAsync(directory, false, CancellationToken.None));
+        Assert.Null(await refresh.RefreshAsync(directory, null, CancellationToken.None));
         File.Delete(Path.Combine(directory, ImdbDataset.BasicsFile));
         File.Delete(Path.Combine(directory, ImdbDataset.RatingsFile));
 
@@ -227,19 +223,23 @@ public sealed class ImdbMetadataPluginTests : IDisposable
         Assert.Empty(http.Requests);
     }
 
-    [Fact]
-    public async Task AFailedDownloadKeepsThePreviousSnapshotAndASuccessfulDownloadIsNotRepeatedThatDay()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(30)]
+    public async Task AFailedDownloadKeepsThePreviousSnapshotAndRefreshHonorsTheInterval(int days)
     {
+        var interval = TimeSpan.FromDays(days);
         var http = new DatasetHttpClient(url => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StreamContent(File.OpenRead(Path.Combine(directory, Path.GetFileName(url.AbsolutePath))))
         });
         var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), null!);
-        await refresh.RefreshAsync(directory, false, CancellationToken.None);
+        await refresh.RefreshAsync(directory, null, CancellationToken.None);
         http.ReturnUnavailable = true;
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            refresh.RefreshAsync(directory, true, CancellationToken.None));
+            refresh.RefreshAsync(directory, interval, CancellationToken.None));
 
         var plugin = Plugin();
         var candidates = await plugin.SuggestAsync("The Matrix.mkv",
@@ -250,9 +250,9 @@ public sealed class ImdbMetadataPluginTests : IDisposable
         http.ReturnUnavailable = false;
         http.Requests.Clear();
         var clock = new RefreshClock();
-        Assert.NotNull(await refresh.RefreshAsync(directory, true, CancellationToken.None, clock));
-        clock.UtcNow = clock.UtcNow.AddHours(23);
-        Assert.Null(await refresh.RefreshAsync(directory, true, CancellationToken.None, clock));
+        Assert.NotNull(await refresh.RefreshAsync(directory, interval, CancellationToken.None, clock));
+        clock.UtcNow = clock.UtcNow.Add(interval).AddMinutes(-1);
+        Assert.Null(await refresh.RefreshAsync(directory, interval, CancellationToken.None, clock));
         string[] datasetUrls =
         [
             "https://datasets.imdbws.com/title.basics.tsv.gz",
@@ -260,9 +260,9 @@ public sealed class ImdbMetadataPluginTests : IDisposable
         ];
         Assert.Equal(datasetUrls, http.Requests.Select(url => url.AbsoluteUri));
 
-        clock.UtcNow = clock.UtcNow.AddHours(1);
+        clock.UtcNow = clock.UtcNow.AddMinutes(1);
         WriteDataset(ImdbDataset.RatingsFile, "tconst\taverageRating\tnumVotes\ntt0133093\t8.6\t1235\n");
-        Assert.NotNull(await refresh.RefreshAsync(directory, true, CancellationToken.None, clock));
+        Assert.NotNull(await refresh.RefreshAsync(directory, interval, CancellationToken.None, clock));
         Assert.Equal(datasetUrls.Concat(datasetUrls), http.Requests.Select(url => url.AbsoluteUri));
 
         using var input = new MetadataGatheringInput { Path = MatrixUrl };
@@ -278,7 +278,7 @@ public sealed class ImdbMetadataPluginTests : IDisposable
     {
         var http = new DatasetHttpClient(_ => throw new InvalidOperationException("Unexpected network request"));
         var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), null!);
-        await refresh.RefreshAsync(directory, false, CancellationToken.None);
+        await refresh.RefreshAsync(directory, null, CancellationToken.None);
         if (truncateDownload)
         {
             using var compressed = File.OpenWrite(Path.Combine(directory, ImdbDataset.BasicsFile));
@@ -288,7 +288,7 @@ public sealed class ImdbMetadataPluginTests : IDisposable
             WriteDataset(ImdbDataset.BasicsFile, "Invalid header");
 
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            refresh.RefreshAsync(directory, false, CancellationToken.None));
+            refresh.RefreshAsync(directory, null, CancellationToken.None));
 
         using var input = new MetadataGatheringInput { Path = MatrixUrl };
         var facts = VideoProperties();
@@ -304,7 +304,7 @@ public sealed class ImdbMetadataPluginTests : IDisposable
         public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 
-    private sealed class OnlineNetwork : INetworkAvailability
+    internal sealed class OnlineNetwork : INetworkAvailability
     {
         public bool IsOnline => true;
         public event EventHandler? ChangedState
@@ -314,7 +314,7 @@ public sealed class ImdbMetadataPluginTests : IDisposable
         }
     }
 
-    private sealed class DatasetHttpClient(Func<Uri, HttpResponseMessage> respond) : IHttpClientService
+    internal sealed class DatasetHttpClient(Func<Uri, HttpResponseMessage> respond) : IHttpClientService
     {
         public List<Uri> Requests { get; } = [];
         public bool ReturnUnavailable { get; set; }
@@ -332,7 +332,7 @@ public sealed class ImdbMetadataPluginTests : IDisposable
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
-    private ImdbMetadataPlugin Plugin() => new(new RecordingTranslationService(), new ImdbSettingsDatabase(directory));
+    private ImdbMetadataPlugin Plugin() => new(new RecordingTranslationService(), new ImdbSettingsDatabase(), directory);
 
     private static Dictionary<string, object> VideoProperties() => new() { ["ContentType"] = "video/mp4" };
 

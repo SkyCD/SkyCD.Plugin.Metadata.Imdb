@@ -12,41 +12,81 @@ using System.Threading.Tasks;
 namespace SkyCD.Plugin.Metadata.Imdb.Sources;
 
 /// <summary>Builds and refreshes the local IMDb search index through the host's background scheduler.</summary>
-public sealed class ImdbRefreshTask(
-    IHttpClientService http,
-    INetworkAvailability network,
-    IPluginDatabaseService storage) : IBackgroundTask
+public sealed class ImdbRefreshTask : IBackgroundTask
 {
+    private readonly IHttpClientService http;
+    private readonly INetworkAvailability network;
+    private readonly IPluginDatabaseService storage;
+    private readonly string directory;
+    private readonly SemaphoreSlim operation = new(1);
+
+    public ImdbRefreshTask(IHttpClientService http, INetworkAvailability network, IPluginDatabaseService storage)
+        : this(http, network, storage, ImdbRefreshSettings.DefaultDirectory)
+    {
+    }
+
+    internal ImdbRefreshTask(IHttpClientService http, INetworkAvailability network, IPluginDatabaseService storage,
+        string directory)
+    {
+        this.http = http;
+        this.network = network;
+        this.storage = storage;
+        this.directory = directory;
+    }
+
     public int RescheduleInterval => 3600;
 
-    public async Task RunAsync(CancellationToken cancellationToken)
+    public async Task RunAsync(CancellationToken cancellationToken) =>
+        await RunRefreshAsync(forceDownload: false, cancellationToken).ConfigureAwait(false);
+
+    internal Task<bool> DownloadNowAsync() =>
+        RunRefreshAsync(forceDownload: true, CancellationToken.None);
+
+    private async Task<bool> RunRefreshAsync(bool forceDownload, CancellationToken cancellationToken)
     {
-        var settings = storage.GetSettingsCollection<ImdbRefreshSettings, string>();
-        var current = settings.Get();
-        var directory = current.EffectiveDirectory;
-        var imported = await RefreshAsync(directory, current.DailyRefreshEnabled, cancellationToken)
-            .ConfigureAwait(false);
-        if (imported is not { } timestamp)
-            return;
+        if (!await operation.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+            return false;
 
-        lock (ImdbRefreshSettings.WriteGate)
+        try
         {
-            var updated = settings.Get();
-            if (updated.EffectiveDirectory != directory)
-                return;
+            var settings = storage.GetSettingsCollection<ImdbRefreshSettings, string>();
+            var interval = settings.Get().EffectiveSchedule switch
+            {
+                ImdbRefreshSchedule.Daily => TimeSpan.FromDays(1),
+                ImdbRefreshSchedule.Weekly => TimeSpan.FromDays(7),
+                ImdbRefreshSchedule.EveryThirtyDays => TimeSpan.FromDays(30),
+                _ => (TimeSpan?)null
+            };
+            var imported = await RefreshAsync(directory, interval, cancellationToken, forceDownload: forceDownload)
+                .ConfigureAwait(false);
+            if (imported is { } timestamp)
+            {
+                lock (ImdbRefreshSettings.WriteGate)
+                {
+                    var updated = settings.Get();
+                    updated.LastSuccessfulImportUtc = timestamp.ToString("O", CultureInfo.InvariantCulture);
+                    settings.Save(updated);
+                }
+            }
 
-            updated.LastSuccessfulImportUtc = timestamp.ToString("O", CultureInfo.InvariantCulture);
-            settings.Save(updated);
+            return true;
+        }
+        finally
+        {
+            operation.Release();
         }
     }
 
-    internal async Task<DateTimeOffset?> RefreshAsync(string directory, bool dailyRefresh,
-        CancellationToken cancellationToken, TimeProvider? clock = null)
+    internal async Task<DateTimeOffset?> RefreshAsync(string directory, TimeSpan? interval,
+        CancellationToken cancellationToken, TimeProvider? clock = null, bool forceDownload = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (forceDownload && !network.IsOnline)
+            throw new HttpRequestException("IMDb downloads require an internet connection.");
+
         var local = new ImdbDataset(directory);
         var localVersion = local.LocalVersion();
-        var canDownload = dailyRefresh && network.IsOnline;
+        var canDownload = (forceDownload || interval.HasValue) && network.IsOnline;
         if (localVersion is null && !canDownload)
             return null;
 
@@ -56,10 +96,10 @@ public sealed class ImdbRefreshTask(
         var index = new ImdbIndex(directory);
         var previous = index.ReadSnapshot();
         clock ??= TimeProvider.System;
-        var download = canDownload && (previous is not { Version: "remote" } remote ||
-            clock.GetUtcNow() - remote.ImportedAt >= TimeSpan.FromDays(1));
+        var download = canDownload && (forceDownload || previous is not { Version: "remote" } remote ||
+            clock.GetUtcNow() - remote.ImportedAt >= interval);
         var remoteSnapshot = previous is { Version: "remote" };
-        if (!download && (localVersion is null || localVersion == previous?.Version || (dailyRefresh && remoteSnapshot)))
+        if (!download && (localVersion is null || localVersion == previous?.Version || remoteSnapshot))
             return null;
 
         var staging = Path.Combine(directory, ".imdb-staging");

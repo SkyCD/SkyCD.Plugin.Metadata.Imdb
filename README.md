@@ -33,16 +33,13 @@ and a [NuGet feed](https://skycd.github.io/SkyCD.Plugin.Metadata.Imdb/index.json
 
 ## IMDb Options
 
-Open **Options → IMDb** to choose a dataset folder or enable **Download IMDb updates daily**.
-Leave the folder blank to use the default location, shown in the field.
+Open **Options → IMDb** and select **Download now** to download and index the official IMDb datasets.
+The plugin manages its storage automatically. The button starts the download immediately, even
+when the refresh schedule is set to **Manual only**.
 
-- **Manual setup**. Download `title.basics.tsv.gz` from the [official IMDb datasets](https://datasets.imdbws.com/).
-  Download `title.ratings.tsv.gz` as well if you want ratings. Leave the files compressed in the
-  configured folder. SkyCD indexes them in the background. Replace them with fresh copies to update
-  the index.
-- **Automatic setup and updates**. Enable **Download IMDb updates daily** and save Options.
-  The plugin checks hourly while SkyCD runs and downloads at most once per 24 hours after a
-  successful refresh. It can retry a failed refresh at the next check.
+Choose **Daily**, **Weekly**, or **Every 30 days** for automatic updates, then save Options.
+The plugin checks hourly while SkyCD is open and keeps using its current snapshot until a
+replacement is ready.
 
 The plugin keeps one active SQLite snapshot in the dataset directory. Downloads and imports use
 additional disk space while staging the replacement. Searches continue to use the previous

@@ -1,3 +1,4 @@
+using SkyCD.Plugin.Metadata.Imdb.Sources;
 using SkyCD.Plugin.Metadata.Imdb.Views;
 using SkyCD.SDK.Database.PluginData;
 using SkyCD.SDK.Localization;
@@ -9,7 +10,7 @@ using System.Threading.Tasks;
 namespace SkyCD.Plugin.Metadata.Imdb.Configuration;
 
 internal sealed class ImdbOptionsPage(IPluginSettingsCollection<ImdbRefreshSettings, string> settings,
-    ITranslationService translations, IUserInterfaceService? userInterface) : IPluginConfigurationPage
+    ITranslationService translations, IUserInterfaceService? userInterface, ImdbRefreshTask? refresh) : IPluginConfigurationPage
 {
     internal const string PageId = "imdb";
     public string Title => "IMDb";
@@ -22,41 +23,36 @@ internal sealed class ImdbOptionsPage(IPluginSettingsCollection<ImdbRefreshSetti
     public Task<IPluginConfigurationPageInstance> CreatePageAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult<IPluginConfigurationPageInstance>(new Instance(settings, translations));
+        return Task.FromResult<IPluginConfigurationPageInstance>(new Instance(settings, translations, refresh));
     }
 
     private sealed class Instance(IPluginSettingsCollection<ImdbRefreshSettings, string> settings,
-        ITranslationService translations) : IPluginConfigurationPageInstance
+        ITranslationService translations, ImdbRefreshTask? refresh) : IPluginConfigurationPageInstance
     {
-        private ImdbRefreshSettings saved = settings.Get();
+        private ImdbRefreshSchedule saved = settings.Get().EffectiveSchedule;
         private ImdbOptionsView? view;
 
-        public object Content => view ??= new ImdbOptionsView(saved, translations);
-        public bool IsChanged => view is not null &&
-            (view.DirectoryValue != saved.DatasetDirectory || view.RefreshEnabled != saved.DailyRefreshEnabled);
+        public object Content => view ??= new ImdbOptionsView(saved, translations, refresh);
+        public bool IsChanged => view is not null && view.SelectedSchedule != saved;
 
         public Task<bool> ValidateAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(view?.HasValidDirectory ?? true);
+            return Task.FromResult(true);
         }
 
         public Task CommitAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (view is null || !view.HasValidDirectory || !IsChanged)
+            if (view is null || !IsChanged)
                 return Task.CompletedTask;
 
             lock (ImdbRefreshSettings.WriteGate)
             {
                 var current = settings.Get();
-                var oldDirectory = current.EffectiveDirectory;
-                current.DatasetDirectory = view.DirectoryValue;
-                current.DailyRefreshEnabled = view.RefreshEnabled;
-                if (oldDirectory != current.EffectiveDirectory)
-                    current.LastSuccessfulImportUtc = null;
+                current.Schedule = view.SelectedSchedule;
                 settings.Save(current);
-                saved = current;
+                saved = view.SelectedSchedule;
             }
 
             return Task.CompletedTask;

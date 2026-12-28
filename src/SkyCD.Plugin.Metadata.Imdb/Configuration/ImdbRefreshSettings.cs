@@ -11,9 +11,10 @@ public sealed class ImdbRefreshSettings : IModel<string>
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkyCD", "IMDb");
 
     public string Id => "imdb";
-    public string? DatasetDirectory { get; set; }
-    internal string EffectiveDirectory => string.IsNullOrWhiteSpace(DatasetDirectory) ? DefaultDirectory : DatasetDirectory;
-
+    public ImdbRefreshSchedule? Schedule { get; set; }
     public bool DailyRefreshEnabled { get; set; }
     public string? LastSuccessfulImportUtc { get; set; }
+
+    internal ImdbRefreshSchedule EffectiveSchedule =>
+        Schedule ?? (DailyRefreshEnabled ? ImdbRefreshSchedule.Daily : ImdbRefreshSchedule.Manual);
 }

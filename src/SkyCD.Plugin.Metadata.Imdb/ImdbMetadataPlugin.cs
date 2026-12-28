@@ -28,18 +28,25 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability, IPlugin
     private static readonly string[] Hosts = ["imdb.com"];
     private static readonly Regex TitleWithYear = new(@"^(?<title>.+?)\s+\((?<year>[0-9]{4})\)$");
 
-    private readonly IPluginSettingsCollection<ImdbRefreshSettings, string> settings;
+    private readonly string datasetDirectory;
 
     public ImdbMetadataPlugin(ITranslationService registry, IPluginDatabaseService storage,
-        IUserInterfaceService? userInterface = null)
+        IUserInterfaceService? userInterface = null, ImdbRefreshTask? refresh = null)
+        : this(registry, storage, ImdbRefreshSettings.DefaultDirectory, userInterface, refresh)
+    {
+    }
+
+    internal ImdbMetadataPlugin(ITranslationService registry, IPluginDatabaseService storage,
+        string datasetDirectory, IUserInterfaceService? userInterface = null, ImdbRefreshTask? refresh = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        settings = storage.GetSettingsCollection<ImdbRefreshSettings, string>();
+        this.datasetDirectory = datasetDirectory;
+        var settings = storage.GetSettingsCollection<ImdbRefreshSettings, string>();
         registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(ImdbMetadataPlugin).Assembly,
             "SkyCD.Plugin.Metadata.Imdb.Translations."));
         ConfigurationPages = new Dictionary<string, IPluginConfigurationPage>
         {
-            [ImdbOptionsPage.PageId] = new ImdbOptionsPage(settings, registry, userInterface)
+            [ImdbOptionsPage.PageId] = new ImdbOptionsPage(settings, registry, userInterface, refresh)
         };
     }
 
@@ -66,9 +73,8 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability, IPlugin
                 return [];
 
             var query = ParseTitle(title);
-            var directory = settings.Get().EffectiveDirectory;
-            var index = new ImdbIndex(directory);
-            var dataset = new ImdbDataset(directory);
+            var index = new ImdbIndex(datasetDirectory);
+            var dataset = new ImdbDataset(datasetDirectory);
             var matches = index.FindTitles(id, query.Title, query.Year, cancellationToken)
                 ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
             return matches
@@ -107,9 +113,8 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability, IPlugin
             throw new UnsupportedLookupException();
         }
 
-        var directory = settings.Get().EffectiveDirectory;
-        var index = new ImdbIndex(directory);
-        var dataset = new ImdbDataset(directory);
+        var index = new ImdbIndex(datasetDirectory);
+        var dataset = new ImdbDataset(datasetDirectory);
         var indexedMatches = index.FindTitles(id, query.Title, query.Year, cancellationToken);
         var matches = indexedMatches ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
         if (id is not null && matches.Count == 0)

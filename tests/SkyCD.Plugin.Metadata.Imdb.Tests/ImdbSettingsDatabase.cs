@@ -9,9 +9,9 @@ using System.Linq.Expressions;
 
 namespace SkyCD.Plugin.Metadata.Imdb.Tests;
 
-internal sealed class ImdbSettingsDatabase(string? datasetDirectory = null) : IPluginDatabaseService
+internal sealed class ImdbSettingsDatabase : IPluginDatabaseService
 {
-    internal SettingsCollection Settings { get; } = new(datasetDirectory);
+    internal SettingsCollection Settings { get; } = new();
 
     public IPluginSettingsCollection<TSettings, TId> GetSettingsCollection<TSettings, TId>()
         where TSettings : class, IModel<TId>, new() where TId : notnull =>
@@ -23,9 +23,9 @@ internal sealed class ImdbSettingsDatabase(string? datasetDirectory = null) : IP
     public ITemporaryCollection<TRecord, TId> CreateTemporaryCollection<TRecord, TId>(string name)
         where TRecord : class, IModel<TId> where TId : notnull => throw new NotSupportedException();
 
-    internal sealed class SettingsCollection(string? directory) : IPluginSettingsCollection<ImdbRefreshSettings, string>
+    internal sealed class SettingsCollection : IPluginSettingsCollection<ImdbRefreshSettings, string>
     {
-        private ImdbRefreshSettings value = new() { DatasetDirectory = directory };
+        private ImdbRefreshSettings value = new();
         private IQueryable<ImdbRefreshSettings> Items => new[] { Get() }.AsQueryable();
 
         public event EventHandler<ImdbRefreshSettings>? Changed;
@@ -50,7 +50,7 @@ internal sealed class ImdbSettingsDatabase(string? datasetDirectory = null) : IP
 
         private static ImdbRefreshSettings Copy(ImdbRefreshSettings value) => new()
         {
-            DatasetDirectory = value.DatasetDirectory,
+            Schedule = value.Schedule,
             DailyRefreshEnabled = value.DailyRefreshEnabled,
             LastSuccessfulImportUtc = value.LastSuccessfulImportUtc
         };
