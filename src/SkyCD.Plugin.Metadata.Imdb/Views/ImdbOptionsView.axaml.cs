@@ -4,10 +4,12 @@ using Microsoft.Data.Sqlite;
 using SkyCD.Plugin.Metadata.Imdb.Configuration;
 using SkyCD.Plugin.Metadata.Imdb.Sources;
 using SkyCD.SDK.Localization;
+using SkyCD.UI.Dialogs;
 using System;
 using System.IO;
 using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace SkyCD.Plugin.Metadata.Imdb.Views;
 
@@ -35,17 +37,26 @@ internal sealed partial class ImdbOptionsView : UserControl
 
         Download.Click += async (_, _) =>
         {
-            if (TopLevel.GetTopLevel(this) is not Window owner)
+            if (TopLevel.GetTopLevel(this) is not Window)
                 return;
 
             Download.IsEnabled = false;
             DownloadStatus.IsVisible = false;
             using var cancellation = new CancellationTokenSource();
-            var dialog = new ImdbDownloadWindow(translations, cancellation);
-            var dialogClosed = dialog.ShowDialog(owner);
-            string outcome;
+            var shown = new TaskCompletionSource<Action>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var dialogClosed = ContentDialog.ShowAsync(translations.Get("options.download_title"), 400, 180, close =>
+            {
+                var content = new ImdbDownloadView(translations, cancellation);
+                shown.SetResult(close);
+                return content;
+            });
+
+            string? outcome = null;
             try
             {
+                if (await Task.WhenAny(shown.Task, dialogClosed) == dialogClosed)
+                    return;
+
                 outcome = await refresh.DownloadNowAsync(cancellation.Token)
                     ? "options.download_complete" : "options.download_busy";
             }
@@ -60,13 +71,14 @@ internal sealed partial class ImdbOptionsView : UserControl
             }
             finally
             {
-                if (dialog.IsVisible)
-                    dialog.Close();
+                if (!dialogClosed.IsCompleted && shown.Task.IsCompletedSuccessfully)
+                    (await shown.Task)();
                 await dialogClosed;
                 Download.IsEnabled = true;
             }
 
-            ShowStatus(outcome);
+            if (outcome is not null)
+                ShowStatus(outcome);
         };
 
         void ShowStatus(string key)

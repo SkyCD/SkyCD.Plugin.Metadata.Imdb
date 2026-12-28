@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Themes.Simple;
 using SkyCD.Plugin.Metadata.Imdb.Configuration;
 using SkyCD.Plugin.Metadata.Imdb.Sources;
+using SkyCD.UI.Dialogs;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
@@ -74,6 +75,7 @@ public sealed class ImdbOptionsTests
         var page = Assert.Single(plugin.ConfigurationPages).Value;
         using var session = await page.CreatePageAsync();
         var view = Assert.IsAssignableFrom<UserControl>(session.Content);
+        await ContentDialog.ShowAsync("", 1, 1, _ => throw new InvalidOperationException("Unexpected modal owner"));
         using var window = new TestWindow(view);
         var schedule = view.FindControl<ComboBox>("Schedule")!;
         var button = view.FindControl<Button>("Download")!;
@@ -88,13 +90,18 @@ public sealed class ImdbOptionsTests
         Assert.True(session.IsChanged);
         Assert.Equal(ImdbRefreshSchedule.Manual, database.Settings.Get().EffectiveSchedule);
 
+        var allowDownload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        http.BeforeResponse = allowDownload.Task;
         var complete = WaitForStatus("options.download_complete");
         Click(button);
-        var dialog = Assert.Single(window.Owner.OwnedWindows);
-        Assert.True(dialog.FindControl<ProgressBar>("DownloadProgress")!.IsIndeterminate);
-        Assert.True(dialog.FindControl<Button>("CancelDownload")!.IsVisible);
+        var dialog = await WaitForDialog();
+        Assert.False(window.Owner.IsEnabled);
+        Assert.True(((UserControl)dialog.Content!).FindControl<ProgressBar>("DownloadProgress")!.IsIndeterminate);
+        Assert.True(((UserControl)dialog.Content!).FindControl<Button>("CancelDownload")!.IsVisible);
         Assert.False(button.IsEnabled);
+        allowDownload.SetResult();
         await complete;
+        Assert.True(window.Owner.IsEnabled);
         Assert.Equal(2, http.Requests.Count);
         Assert.Equal(ImdbRefreshSchedule.Manual, database.Settings.Get().EffectiveSchedule);
         var imported = database.Settings.Get().LastSuccessfulImportUtc;
@@ -113,7 +120,7 @@ public sealed class ImdbOptionsTests
         http.WaitForCancellation = true;
         var canceled = WaitForStatus("options.download_canceled");
         Click(button);
-        var cancel = Assert.Single(window.Owner.OwnedWindows).FindControl<Button>("CancelDownload")!;
+        var cancel = ((UserControl)(await WaitForDialog()).Content!).FindControl<Button>("CancelDownload")!;
         Click(cancel);
         await canceled;
         Assert.Empty(window.Owner.OwnedWindows);
@@ -127,6 +134,14 @@ public sealed class ImdbOptionsTests
         schedule.SelectedIndex = (int)ImdbRefreshSchedule.Manual;
         await session.AbortAsync();
         Assert.Equal(ImdbRefreshSchedule.Weekly, database.Settings.Get().EffectiveSchedule);
+
+        async Task<Window> WaitForDialog()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (window.Owner.OwnedWindows.Count == 0)
+                await Task.Delay(10, timeout.Token);
+            return Assert.Single(window.Owner.OwnedWindows);
+        }
 
         Task WaitForStatus(string key)
         {

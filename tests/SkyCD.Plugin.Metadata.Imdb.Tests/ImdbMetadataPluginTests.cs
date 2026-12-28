@@ -319,6 +319,7 @@ public sealed class ImdbMetadataPluginTests : IDisposable
         public List<Uri> Requests { get; } = [];
         public bool ReturnUnavailable { get; set; }
         public bool WaitForCancellation { get; set; }
+        public Task? BeforeResponse { get; set; }
 
         public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken,
             TimeSpan minimumRequestInterval = default)
@@ -327,6 +328,8 @@ public sealed class ImdbMetadataPluginTests : IDisposable
             Requests.Add(url);
             if (WaitForCancellation)
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            if (BeforeResponse is { } beforeResponse)
+                await beforeResponse.WaitAsync(cancellationToken);
 
             return ReturnUnavailable ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : respond(url);
         }
