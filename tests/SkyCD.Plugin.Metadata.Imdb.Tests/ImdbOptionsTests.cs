@@ -74,8 +74,10 @@ public sealed class ImdbOptionsTests
         var view = Assert.IsAssignableFrom<UserControl>(session.Content);
         using var window = new TestWindow(view);
         var schedule = view.FindControl<ComboBox>("Schedule")!;
-        var button = view.FindControl<Button>("DownloadNow")!;
+        var button = view.FindControl<Button>("Download")!;
         var status = view.FindControl<TextBlock>("DownloadStatus")!;
+        var progress = view.FindControl<ProgressBar>("DownloadProgress")!;
+        Assert.False(progress.IsVisible);
         Assert.Equal(0, schedule.SelectedIndex);
         Assert.Equal(4, schedule.ItemCount);
         Assert.False(session.IsChanged);
@@ -92,12 +94,22 @@ public sealed class ImdbOptionsTests
                 complete.TrySetResult();
         };
         button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.True(progress.IsVisible);
+        Assert.True(progress.IsIndeterminate);
+        Assert.False(button.IsEnabled);
         await complete.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(2, http.Requests.Count);
         Assert.Equal(ImdbRefreshSchedule.Manual, database.Settings.Get().EffectiveSchedule);
         var imported = database.Settings.Get().LastSuccessfulImportUtc;
         Assert.NotNull(imported);
         Assert.True(button.IsEnabled);
+        Assert.False(progress.IsVisible);
+
+        http.ReturnUnavailable = true;
+        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal("options.download_failed", status.Text);
+        Assert.True(button.IsEnabled);
+        Assert.False(progress.IsVisible);
 
         await session.CommitAsync();
         Assert.False(session.IsChanged);

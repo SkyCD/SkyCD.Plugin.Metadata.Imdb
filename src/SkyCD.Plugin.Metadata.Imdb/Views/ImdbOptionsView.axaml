@@ -5,7 +5,8 @@
         <TextBlock x:Name="ScheduleLabel" />
         <ComboBox x:Name="Schedule" HorizontalAlignment="Stretch" />
         <TextBlock x:Name="RefreshHelp" TextWrapping="Wrap" />
-        <Button x:Name="DownloadNow" Classes="text-action" HorizontalAlignment="Right" />
+        <Button x:Name="Download" Classes="text-action" HorizontalAlignment="Right" />
+        <ProgressBar x:Name="DownloadProgress" IsIndeterminate="True" IsVisible="False" />
         <TextBlock x:Name="DownloadStatus" TextWrapping="Wrap" IsVisible="False"
                    AutomationProperties.LiveSetting="Polite" />
     </StackPanel>

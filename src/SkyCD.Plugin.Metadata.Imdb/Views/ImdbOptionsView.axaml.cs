@@ -25,16 +25,17 @@ internal sealed partial class ImdbOptionsView : UserControl
             translations.Get("options.every_thirty_days")
         };
         Schedule.SelectedIndex = (int)saved;
-        DownloadNow.Content = translations.Get("options.download_now");
-        DownloadNow.IsEnabled = refresh is not null;
+        Download.Content = translations.Get("options.download");
+        Download.IsEnabled = refresh is not null;
         RefreshHelp.Text = translations.Get("options.refresh_help");
 
         if (refresh is null)
             return;
 
-        DownloadNow.Click += async (_, _) =>
+        Download.Click += async (_, _) =>
         {
-            DownloadNow.IsEnabled = false;
+            Download.IsEnabled = false;
+            DownloadProgress.IsVisible = true;
             ShowStatus("options.downloading");
             try
             {
@@ -47,7 +48,8 @@ internal sealed partial class ImdbOptionsView : UserControl
             }
             finally
             {
-                DownloadNow.IsEnabled = true;
+                DownloadProgress.IsVisible = false;
+                Download.IsEnabled = true;
             }
         };
 

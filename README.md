@@ -33,7 +33,7 @@ and a [NuGet feed](https://skycd.github.io/SkyCD.Plugin.Metadata.Imdb/index.json
 
 ## IMDb Options
 
-Open **Options → IMDb** and select **Download now** to download and index the official IMDb datasets.
+Open **Options → IMDb** and select **Download** to download and index the official IMDb datasets.
 The plugin manages its storage automatically. The button starts the download immediately, even
 when the refresh schedule is set to **Manual only**.
 
