@@ -4,6 +4,7 @@ exceptions:
       metadata:
         imdb:
           exceptions:
+            empty_provider_response_exception: "IMDb returned no usable response."
             lookup_request_failed_exception: "The source could not complete the metadata lookup."
             missing_detail_facts_exception: "The detail page did not provide metadata facts."
             missing_detail_title_exception: "The detail page did not provide a title."

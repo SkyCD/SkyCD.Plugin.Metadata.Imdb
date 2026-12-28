@@ -41,7 +41,7 @@ internal static class TitleLookup
     public static async Task<IReadOnlyList<MetadataSuggestion>> SearchAsync(IHttpClientService http,
         Uri searchUrl, string query, string[] hosts, Func<Uri, string?> readId, CancellationToken cancellationToken)
     {
-        var document = PageMeta.Parse(await http.GetStringAsync(searchUrl, cancellationToken).ConfigureAwait(false));
+        var document = PageMeta.Parse(await FetchPageAsync(http, searchUrl, cancellationToken).ConfigureAwait(false));
         if (document is null) return [];
 
         var title = NormalizeTitle(query);
@@ -90,7 +90,7 @@ internal static class TitleLookup
         try
         {
             var requestUri = new Uri(url);
-            var body = await http.GetStringAsync(requestUri, cancellationToken).ConfigureAwait(false);
+            var body = await FetchPageAsync(http, requestUri, cancellationToken).ConfigureAwait(false);
             var isSearch = detailUrl(requestUri) is null;
             if (isSearch)
             {
@@ -99,7 +99,7 @@ internal static class TitleLookup
                     throw new NoUniqueTitleMatchException(url);
 
                 url = match;
-                body = await http.GetStringAsync(new Uri(url), cancellationToken).ConfigureAwait(false);
+                body = await FetchPageAsync(http, new Uri(url), cancellationToken).ConfigureAwait(false);
             }
 
             var facts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -123,6 +123,16 @@ internal static class TitleLookup
         {
             throw new LookupRequestFailedException(url, exception);
         }
+    }
+
+    private static async Task<string> FetchPageAsync(IHttpClientService http, Uri url,
+        CancellationToken cancellationToken)
+    {
+        var body = await http.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(body))
+            throw new EmptyProviderResponseException(url.OriginalString);
+
+        return body;
     }
 
     private static string? FindExactDetailUrl(

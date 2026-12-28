@@ -32,7 +32,7 @@ internal static class OnlineMetadataTestRequest
     };
 }
 
-internal sealed class StubMetadataHttpClient(Func<string, string?> handler) : IHttpClientService
+internal sealed class StubMetadataHttpClient(Func<string, string?> handler, HttpStatusCode statusCode = HttpStatusCode.OK) : IHttpClientService
 {
     public StubMetadataHttpClient(string body) : this(_ => body)
     {
@@ -50,7 +50,7 @@ internal sealed class StubMetadataHttpClient(Func<string, string?> handler) : IH
         var body = handler(request.RequestUri!.OriginalString);
         return Task.FromResult(body is null
             ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
-            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+            : new HttpResponseMessage(statusCode) { Content = new StringContent(body) });
     }
 }
 

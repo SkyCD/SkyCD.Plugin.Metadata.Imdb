@@ -2,6 +2,7 @@ using SkyCD.Plugin.Metadata.Imdb.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.SDK.Scanning.Metadata.Gathering;
@@ -274,6 +275,48 @@ public class ImdbMetadataPluginTests
         var result = await Assert.ThrowsAsync<NoUniqueTitleMatchException>(() =>
             plugin.GatherAsync(new MetadataGatheringInput(), VideoPropertiesWithTitle(query), CancellationToken.None));
         Assert.Single(http.Requested);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task GatherReportsAnEmptyAcceptedResponse(bool useStoredId, bool emptyDetailAfterSearch)
+    {
+        const string searchUrl = "https://www.imdb.com/find/?q=The%20Matrix&s=tt";
+        const string detailUrl = "https://www.imdb.com/title/tt0133093/";
+        var http = new StubMetadataHttpClient(
+            url => emptyDetailAfterSearch && url == searchUrl
+                ? OnlineMetadataFixtures.Read("imdb-search.html")
+                : "",
+            HttpStatusCode.Accepted);
+        var plugin = new ImdbMetadataPlugin(http, new RecordingTranslationService());
+        var properties = VideoPropertiesWithTitle("The Matrix");
+        if (useStoredId)
+            properties["ImdbId"] = "tt0133093";
+        var originalProperties = properties.ToArray();
+
+        var failure = await Assert.ThrowsAsync<EmptyProviderResponseException>(() =>
+            plugin.GatherAsync(new MetadataGatheringInput(), properties, CancellationToken.None));
+
+        var failedUrl = useStoredId || emptyDetailAfterSearch ? detailUrl : searchUrl;
+        Assert.Equal(failedUrl, failure.SourceUrl);
+        Assert.Equal(emptyDetailAfterSearch ? [searchUrl, detailUrl] : [failedUrl], http.Requested);
+        Assert.Equal(originalProperties, properties.ToArray());
+    }
+
+    [Fact]
+    public async Task SuggestionsReportAnEmptyAcceptedResponse()
+    {
+        const string searchUrl = "https://www.imdb.com/find/?q=The%20Matrix&s=tt";
+        var http = new StubMetadataHttpClient(_ => "", HttpStatusCode.Accepted);
+        var plugin = new ImdbMetadataPlugin(http, new RecordingTranslationService());
+
+        var failure = await Assert.ThrowsAsync<EmptyProviderResponseException>(() =>
+            plugin.SuggestAsync("The Matrix.mkv", new Dictionary<string, string>(), CancellationToken.None));
+
+        Assert.Equal(searchUrl, failure.SourceUrl);
+        Assert.Equal(searchUrl, Assert.Single(http.Requested));
     }
 
     [Fact]

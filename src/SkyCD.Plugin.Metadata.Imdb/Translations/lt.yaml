@@ -4,6 +4,7 @@ exceptions:
       metadata:
         imdb:
           exceptions:
+            empty_provider_response_exception: "IMDb nepateikė tinkamo atsakymo."
             lookup_request_failed_exception: "Šaltiniui nepavyko atlikti metaduomenų paieškos."
             missing_detail_facts_exception: "Informacijos puslapyje nėra metaduomenų."
             missing_detail_title_exception: "Informacijos puslapyje nenurodytas pavadinimas."
