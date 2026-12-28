@@ -1,10 +1,14 @@
 using SkyCD.Plugin.Metadata.Imdb.Exceptions;
 using SkyCD.SDK.Scanning.Metadata.Gathering;
+using SkyCD.Plugin.Metadata.Imdb.Sources;
+using SkyCD.SDK.Networking;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -191,6 +195,125 @@ public sealed class ImdbMetadataPluginTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             Plugin().GatherAsync(input, properties, new CancellationToken(canceled: true)));
         Assert.Single(properties);
+    }
+
+    [Fact]
+    public async Task LocalImportIsReusableAfterTheDownloadsAreRemoved()
+    {
+        var http = new DatasetHttpClient(_ => throw new InvalidOperationException("Unexpected network request"));
+        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), null!);
+        Assert.NotNull(await refresh.RefreshAsync(directory, false, CancellationToken.None));
+        Assert.Null(await refresh.RefreshAsync(directory, false, CancellationToken.None));
+        File.Delete(Path.Combine(directory, ImdbDataset.BasicsFile));
+        File.Delete(Path.Combine(directory, ImdbDataset.RatingsFile));
+
+        var plugin = Plugin();
+        var candidates = await plugin.SuggestAsync("the matrix (1999).mkv",
+            new Dictionary<string, string>(), CancellationToken.None);
+        Assert.Equal("0133093", Assert.Single(candidates).ProviderId);
+        Assert.Equal("0000123", Assert.Single(await plugin.SuggestAsync("Original Example.mkv",
+            new Dictionary<string, string>(), CancellationToken.None)).ProviderId);
+
+        using var input = new MetadataGatheringInput { Path = MatrixUrl };
+        var facts = VideoProperties();
+        await plugin.GatherAsync(input, facts, CancellationToken.None);
+        Assert.Equal("8.7/10", facts["Rating"]);
+        Assert.Empty(http.Requests);
+    }
+
+    [Fact]
+    public async Task AFailedDownloadKeepsThePreviousSnapshotAndASuccessfulDownloadIsNotRepeatedThatDay()
+    {
+        var http = new DatasetHttpClient(url => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(File.OpenRead(Path.Combine(directory, Path.GetFileName(url.AbsolutePath))))
+        });
+        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), null!);
+        await refresh.RefreshAsync(directory, false, CancellationToken.None);
+        http.ReturnUnavailable = true;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            refresh.RefreshAsync(directory, true, CancellationToken.None));
+
+        var plugin = Plugin();
+        var candidates = await plugin.SuggestAsync("The Matrix.mkv",
+            new Dictionary<string, string>(), CancellationToken.None);
+        Assert.Equal("0133093", Assert.Single(candidates).ProviderId);
+        Assert.False(Directory.Exists(Path.Combine(directory, ".imdb-staging")));
+
+        http.ReturnUnavailable = false;
+        http.Requests.Clear();
+        var clock = new RefreshClock();
+        Assert.NotNull(await refresh.RefreshAsync(directory, true, CancellationToken.None, clock));
+        clock.UtcNow = clock.UtcNow.AddHours(23);
+        Assert.Null(await refresh.RefreshAsync(directory, true, CancellationToken.None, clock));
+        string[] datasetUrls =
+        [
+            "https://datasets.imdbws.com/title.basics.tsv.gz",
+            "https://datasets.imdbws.com/title.ratings.tsv.gz"
+        ];
+        Assert.Equal(datasetUrls, http.Requests.Select(url => url.AbsoluteUri));
+
+        clock.UtcNow = clock.UtcNow.AddHours(1);
+        WriteDataset(ImdbDataset.RatingsFile, "tconst\taverageRating\tnumVotes\ntt0133093\t8.6\t1235\n");
+        Assert.NotNull(await refresh.RefreshAsync(directory, true, CancellationToken.None, clock));
+        Assert.Equal(datasetUrls.Concat(datasetUrls), http.Requests.Select(url => url.AbsoluteUri));
+
+        using var input = new MetadataGatheringInput { Path = MatrixUrl };
+        var facts = VideoProperties();
+        await plugin.GatherAsync(input, facts, CancellationToken.None);
+        Assert.Equal("8.6/10", facts["Rating"]);
+    }
+
+    [Fact]
+    public async Task AnInvalidReplacementLeavesTheActiveSnapshotAvailable()
+    {
+        var http = new DatasetHttpClient(_ => throw new InvalidOperationException("Unexpected network request"));
+        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), null!);
+        await refresh.RefreshAsync(directory, false, CancellationToken.None);
+        WriteDataset(ImdbDataset.BasicsFile, "Invalid header");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            refresh.RefreshAsync(directory, false, CancellationToken.None));
+
+        using var input = new MetadataGatheringInput { Path = MatrixUrl };
+        var facts = VideoProperties();
+        await Plugin().GatherAsync(input, facts, CancellationToken.None);
+        Assert.Equal("The Matrix", facts["Title"]);
+        Assert.Equal("8.7/10", facts["Rating"]);
+    }
+
+    private sealed class RefreshClock : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
+    private sealed class OnlineNetwork : INetworkAvailability
+    {
+        public bool IsOnline => true;
+        public event EventHandler? ChangedState
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    private sealed class DatasetHttpClient(Func<Uri, HttpResponseMessage> respond) : IHttpClientService
+    {
+        public List<Uri> Requests { get; } = [];
+        public bool ReturnUnavailable { get; set; }
+
+        public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken,
+            TimeSpan minimumRequestInterval = default)
+        {
+            var url = request.RequestUri!;
+            Requests.Add(url);
+            return Task.FromResult(ReturnUnavailable
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : respond(url));
+        }
     }
 
     public void Dispose() => Directory.Delete(directory, recursive: true);

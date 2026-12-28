@@ -4,7 +4,7 @@ using System.Globalization;
 namespace SkyCD.Plugin.Metadata.Imdb.Models;
 
 internal sealed record ImdbTitle(string Id, string Title, string OriginalTitle, string Type,
-    string Year, string RuntimeMinutes, string Genres)
+    string Year, string RuntimeMinutes, string Genres, string? Rating = null)
 {
     internal string Url => $"https://www.imdb.com/title/tt{Id}/";
 

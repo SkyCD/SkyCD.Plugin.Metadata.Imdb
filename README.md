@@ -40,7 +40,23 @@ and a [NuGet feed](https://skycd.github.io/SkyCD.Plugin.Metadata.Imdb/index.json
    `$XDG_DATA_HOME/SkyCD/IMDb`, or `~/.local/share/SkyCD/IMDb` when `XDG_DATA_HOME` is unset.
    To use another location, set `SKYCD_IMDB_DATASET_DIRECTORY` to the absolute folder path
    before starting SkyCD.
-3. Replace the files with fresh downloads when you want to update the data.
+3. Start SkyCD. The plugin imports the files in the background into its local SQLite index.
+   Existing downloads can be searched while the first import runs. Replace the compressed files
+   with fresh copies to update a manual import.
+
+### Optional daily refresh
+
+Set `SKYCD_IMDB_DAILY_REFRESH=true` before starting SkyCD to allow the plugin to download and index
+IMDb's official datasets in the background. SkyCD remembers the setting. To turn automatic
+downloads off, start SkyCD with `SKYCD_IMDB_DAILY_REFRESH=false`. The plugin checks hourly while
+SkyCD runs and downloads at most once per 24 hours after a successful refresh. It can retry a
+failed refresh at the next check.
+
+The plugin keeps one active SQLite snapshot in the dataset directory. Downloads and imports use
+additional disk space while staging the replacement. Searches continue to use the previous
+snapshot until the replacement finishes, and the previous snapshot stays available after an
+unsuccessful refresh. Keep the files and index for your own personal, non-commercial use under
+IMDb's terms.
 
 ## Usage
 

@@ -26,6 +26,7 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
     private static readonly Regex TitleWithYear = new(@"^(?<title>.+?)\s+\((?<year>[0-9]{4})\)$");
 
     private readonly ImdbDataset dataset;
+    private readonly ImdbIndex index;
 
     public ImdbMetadataPlugin(ITranslationService registry) : this(registry, ReadDatasetDirectory())
     {
@@ -35,6 +36,7 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
     {
         ArgumentNullException.ThrowIfNull(registry);
         dataset = new ImdbDataset(datasetDirectory);
+        index = new ImdbIndex(datasetDirectory);
         registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(ImdbMetadataPlugin).Assembly,
             "SkyCD.Plugin.Metadata.Imdb.Translations."));
     }
@@ -60,7 +62,9 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
                 return [];
 
             var query = ParseTitle(title);
-            return dataset.FindTitles(id, query.Title, query.Year, cancellationToken)
+            var matches = index.FindTitles(id, query.Title, query.Year, cancellationToken)
+                ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
+            return matches
                 .Select(match => new MetadataSuggestion(match.Id, match.Title,
                     match.Year == @"\N" ? match.Type : $"{match.Year} · {match.Type}", id is null))
                 .ToArray();
@@ -96,14 +100,16 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
             throw new UnsupportedLookupException();
         }
 
-        var matches = dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
+        var indexedMatches = index.FindTitles(id, query.Title, query.Year, cancellationToken);
+        var matches = indexedMatches ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
         if (id is not null && matches.Count == 0)
             throw new TitleIdNotFoundException($"https://www.imdb.com/title/tt{id}/");
         if (matches.Count != 1)
             throw new NoUniqueTitleMatchException($"https://www.imdb.com/find/?q={Uri.EscapeDataString(query.Title)}&s=tt");
 
         var match = matches[0];
-        var facts = match.ReadFacts(dataset.FindRating(match.Id, cancellationToken));
+        var rating = indexedMatches is null ? dataset.FindRating(match.Id, cancellationToken) : match.Rating;
+        var facts = match.ReadFacts(rating);
         cancellationToken.ThrowIfCancellationRequested();
         foreach (var (key, value) in facts)
             properties[key] = value;
@@ -152,7 +158,7 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
         !string.IsNullOrEmpty(id) && id.All(char.IsAsciiDigit) && id.TrimStart('0').Length > 0
             ? id.PadLeft(7, '0') : null;
 
-    private static string ReadDatasetDirectory()
+    internal static string ReadDatasetDirectory()
     {
         var configured = Environment.GetEnvironmentVariable(DatasetDirectoryVariable);
         return string.IsNullOrWhiteSpace(configured)

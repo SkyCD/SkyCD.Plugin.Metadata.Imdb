@@ -1,11 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <ItemGroup>
         <EmbeddedResource Include="Translations/*.yaml" />
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
         <PackageReference Include="SkyCD.SDK" Version="[$(SkyCdSdkVersion)]" PrivateAssets="all"/>
     </ItemGroup>
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>disable</ImplicitUsings>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+        <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackSqliteRuntime</TargetsForTfmSpecificContentInPackage>
         <Nullable>enable</Nullable>
         <Company>SkyCD</Company>
         <Authors>SkyCD</Authors>
@@ -20,7 +23,19 @@
     <ItemGroup>
         <AssemblyMetadata Include="AuthorUrl" Value="https://github.com/SkyCD/SkyCD.Plugin.Metadata.Imdb"/>
         <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath=""/>
+        <None Include="../../third-party-licenses/*.txt" Pack="true" PackagePath="third-party-licenses/"/>
         <EmbeddedResource Include="Assets/icon.ico" LogicalName="SkyCD.Plugin.Icon.ico"/>
         <InternalsVisibleTo Include="SkyCD.Plugin.Metadata.Imdb.Tests"/>
     </ItemGroup>
+    <Target Name="PackSqliteRuntime">
+        <ItemGroup>
+            <!-- The marketplace extracts lib/net10.0, including the resolver manifest and private runtimes. -->
+            <TfmSpecificPackageFile Include="$(TargetDir)$(AssemblyName).deps.json;$(TargetDir)Microsoft.Data.Sqlite.dll;$(TargetDir)SQLitePCLRaw*.dll"
+                                    PackagePath="lib/$(TargetFramework)/"/>
+            <SqliteDesktopRuntime Include="$(TargetDir)runtimes/**/*"/>
+            <TfmSpecificPackageFile Include="@(SqliteDesktopRuntime)"
+                                    Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(SqliteDesktopRuntime.RecursiveDir)', '^(win|linux|linux-musl|osx)-(x64|arm64)[/\\]native[/\\]$'))"
+                                    PackagePath="lib/$(TargetFramework)/runtimes/"/>
+        </ItemGroup>
+    </Target>
 </Project>
