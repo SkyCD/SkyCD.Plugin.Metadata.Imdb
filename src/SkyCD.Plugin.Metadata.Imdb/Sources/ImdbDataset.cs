@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using SkyCD.Plugin.Metadata.Imdb.Exceptions;
@@ -124,8 +123,7 @@ internal sealed class ImdbDataset(string directory)
 
     private StreamReader Open(string fileName, string expectedHeader)
     {
-        var file = File.OpenRead(Path.Combine(directory, fileName));
-        var reader = new StreamReader(new GZipStream(file, CompressionMode.Decompress));
+        var reader = new StreamReader(ImdbGZipStream.Open(Path.Combine(directory, fileName)));
         try
         {
             if (reader.ReadLine() != expectedHeader)

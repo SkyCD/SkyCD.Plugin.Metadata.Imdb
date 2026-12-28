@@ -265,13 +265,21 @@ public sealed class ImdbMetadataPluginTests : IDisposable
         Assert.Equal("8.6/10", facts["Rating"]);
     }
 
-    [Fact]
-    public async Task AnInvalidReplacementLeavesTheActiveSnapshotAvailable()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnInvalidReplacementLeavesTheActiveSnapshotAvailable(bool truncateDownload)
     {
         var http = new DatasetHttpClient(_ => throw new InvalidOperationException("Unexpected network request"));
         var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), null!);
         await refresh.RefreshAsync(directory, false, CancellationToken.None);
-        WriteDataset(ImdbDataset.BasicsFile, "Invalid header");
+        if (truncateDownload)
+        {
+            using var compressed = File.OpenWrite(Path.Combine(directory, ImdbDataset.BasicsFile));
+            compressed.SetLength(compressed.Length - 8);
+        }
+        else
+            WriteDataset(ImdbDataset.BasicsFile, "Invalid header");
 
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             refresh.RefreshAsync(directory, false, CancellationToken.None));
