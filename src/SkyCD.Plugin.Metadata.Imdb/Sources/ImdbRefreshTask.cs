@@ -39,8 +39,8 @@ public sealed class ImdbRefreshTask : IBackgroundTask
     public async Task RunAsync(CancellationToken cancellationToken) =>
         await RunRefreshAsync(forceDownload: false, cancellationToken).ConfigureAwait(false);
 
-    internal Task<bool> DownloadNowAsync() =>
-        RunRefreshAsync(forceDownload: true, CancellationToken.None);
+    internal Task<bool> DownloadNowAsync(CancellationToken cancellationToken) =>
+        RunRefreshAsync(forceDownload: true, cancellationToken);
 
     private async Task<bool> RunRefreshAsync(bool forceDownload, CancellationToken cancellationToken)
     {

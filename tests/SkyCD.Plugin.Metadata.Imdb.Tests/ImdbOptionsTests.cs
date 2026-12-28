@@ -26,6 +26,8 @@ public static class ImdbOptionsTestApp
         {
             Styles.Add(new SimpleTheme());
             Resources["SkySpaceSm"] = 8d;
+            Resources["SkySpaceMd"] = 12d;
+            Resources["SkyInsetLg"] = new Thickness(16);
         }
     }
 }
@@ -76,8 +78,7 @@ public sealed class ImdbOptionsTests
         var schedule = view.FindControl<ComboBox>("Schedule")!;
         var button = view.FindControl<Button>("Download")!;
         var status = view.FindControl<TextBlock>("DownloadStatus")!;
-        var progress = view.FindControl<ProgressBar>("DownloadProgress")!;
-        Assert.False(progress.IsVisible);
+        Assert.Empty(window.Owner.OwnedWindows);
         Assert.Equal(0, schedule.SelectedIndex);
         Assert.Equal(4, schedule.ItemCount);
         Assert.False(session.IsChanged);
@@ -87,29 +88,36 @@ public sealed class ImdbOptionsTests
         Assert.True(session.IsChanged);
         Assert.Equal(ImdbRefreshSchedule.Manual, database.Settings.Get().EffectiveSchedule);
 
-        var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        status.PropertyChanged += (_, change) =>
-        {
-            if (change.Property == TextBlock.TextProperty && status.Text == "options.download_complete")
-                complete.TrySetResult();
-        };
-        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.True(progress.IsVisible);
-        Assert.True(progress.IsIndeterminate);
+        var complete = WaitForStatus("options.download_complete");
+        Click(button);
+        var dialog = Assert.Single(window.Owner.OwnedWindows);
+        Assert.True(dialog.FindControl<ProgressBar>("DownloadProgress")!.IsIndeterminate);
+        Assert.True(dialog.FindControl<Button>("CancelDownload")!.IsVisible);
         Assert.False(button.IsEnabled);
-        await complete.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await complete;
         Assert.Equal(2, http.Requests.Count);
         Assert.Equal(ImdbRefreshSchedule.Manual, database.Settings.Get().EffectiveSchedule);
         var imported = database.Settings.Get().LastSuccessfulImportUtc;
         Assert.NotNull(imported);
         Assert.True(button.IsEnabled);
-        Assert.False(progress.IsVisible);
+        Assert.Empty(window.Owner.OwnedWindows);
 
         http.ReturnUnavailable = true;
-        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.Equal("options.download_failed", status.Text);
+        var failed = WaitForStatus("options.download_failed");
+        Click(button);
+        await failed;
         Assert.True(button.IsEnabled);
-        Assert.False(progress.IsVisible);
+        Assert.Empty(window.Owner.OwnedWindows);
+
+        http.ReturnUnavailable = false;
+        http.WaitForCancellation = true;
+        var canceled = WaitForStatus("options.download_canceled");
+        Click(button);
+        var cancel = Assert.Single(window.Owner.OwnedWindows).FindControl<Button>("CancelDownload")!;
+        Click(cancel);
+        await canceled;
+        Assert.Empty(window.Owner.OwnedWindows);
+        Assert.Equal(imported, database.Settings.Get().LastSuccessfulImportUtc);
 
         await session.CommitAsync();
         Assert.False(session.IsChanged);
@@ -119,6 +127,20 @@ public sealed class ImdbOptionsTests
         schedule.SelectedIndex = (int)ImdbRefreshSchedule.Manual;
         await session.AbortAsync();
         Assert.Equal(ImdbRefreshSchedule.Weekly, database.Settings.Get().EffectiveSchedule);
+
+        Task WaitForStatus(string key)
+        {
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            status.PropertyChanged += (_, change) =>
+            {
+                if (change.Property == TextBlock.TextProperty && status.Text == key)
+                    reached.TrySetResult();
+            };
+            return reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        static void Click(Button control) =>
+            control.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
     }
 
     private static byte[] Compress(string text)
@@ -131,14 +153,14 @@ public sealed class ImdbOptionsTests
 
     private sealed class TestWindow : IDisposable
     {
-        private readonly Window window;
+        internal Window Owner { get; }
 
         internal TestWindow(Control content)
         {
-            window = new Window { Width = 360, Height = 240, Content = content };
-            window.Show();
+            Owner = new Window { Width = 360, Height = 240, Content = content };
+            Owner.Show();
         }
 
-        public void Dispose() => window.Close();
+        public void Dispose() => Owner.Close();
     }
 }

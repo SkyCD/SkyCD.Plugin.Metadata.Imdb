@@ -318,15 +318,17 @@ public sealed class ImdbMetadataPluginTests : IDisposable
     {
         public List<Uri> Requests { get; } = [];
         public bool ReturnUnavailable { get; set; }
+        public bool WaitForCancellation { get; set; }
 
-        public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken,
+        public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken,
             TimeSpan minimumRequestInterval = default)
         {
             var url = request.RequestUri!;
             Requests.Add(url);
-            return Task.FromResult(ReturnUnavailable
-                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
-                : respond(url));
+            if (WaitForCancellation)
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+
+            return ReturnUnavailable ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : respond(url);
         }
     }
 

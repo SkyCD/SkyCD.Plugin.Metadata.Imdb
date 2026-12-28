@@ -1,0 +1,11 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SkyCD.Plugin.Metadata.Imdb.Views.ImdbDownloadWindow"
+        Width="400" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="{DynamicResource SkyInsetLg}" Spacing="{DynamicResource SkySpaceMd}">
+        <TextBlock x:Name="StatusText" Classes="body" TextWrapping="Wrap" />
+        <ProgressBar x:Name="DownloadProgress" IsIndeterminate="True" />
+        <Button x:Name="CancelDownload" Classes="text-action" HorizontalAlignment="Right" IsCancel="True" />
+    </StackPanel>
+</Window>

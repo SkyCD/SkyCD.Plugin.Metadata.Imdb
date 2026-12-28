@@ -7,6 +7,7 @@ using SkyCD.SDK.Localization;
 using System;
 using System.IO;
 using System.Net.Http;
+using System.Threading;
 
 namespace SkyCD.Plugin.Metadata.Imdb.Views;
 
@@ -34,23 +35,38 @@ internal sealed partial class ImdbOptionsView : UserControl
 
         Download.Click += async (_, _) =>
         {
+            if (TopLevel.GetTopLevel(this) is not Window owner)
+                return;
+
             Download.IsEnabled = false;
-            DownloadProgress.IsVisible = true;
-            ShowStatus("options.downloading");
+            DownloadStatus.IsVisible = false;
+            using var cancellation = new CancellationTokenSource();
+            var dialog = new ImdbDownloadWindow(translations, cancellation);
+            var dialogClosed = dialog.ShowDialog(owner);
+            string outcome;
             try
             {
-                ShowStatus(await refresh.DownloadNowAsync() ? "options.download_complete" : "options.download_busy");
+                outcome = await refresh.DownloadNowAsync(cancellation.Token)
+                    ? "options.download_complete" : "options.download_busy";
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                outcome = "options.download_canceled";
             }
             catch (Exception exception) when (exception is HttpRequestException or IOException or
                 InvalidDataException or UnauthorizedAccessException or SqliteException)
             {
-                ShowStatus("options.download_failed");
+                outcome = "options.download_failed";
             }
             finally
             {
-                DownloadProgress.IsVisible = false;
+                if (dialog.IsVisible)
+                    dialog.Close();
+                await dialogClosed;
                 Download.IsEnabled = true;
             }
+
+            ShowStatus(outcome);
         };
 
         void ShowStatus(string key)
