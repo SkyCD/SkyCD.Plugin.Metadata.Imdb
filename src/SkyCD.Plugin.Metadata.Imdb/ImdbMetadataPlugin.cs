@@ -1,39 +1,58 @@
 using SkyCD.SDK.Localization;
-using SkyCD.SDK.Networking;
+using SkyCD.SDK.Database.PluginData;
+using SkyCD.SDK.UI;
+using SkyCD.SDK.UI.Configuration;
+using SkyCD.Plugin.Metadata.Imdb.Configuration;
 using SkyCD.Plugin.Metadata.Imdb.Exceptions;
+using SkyCD.Plugin.Metadata.Imdb.Sources;
 using SkyCD.SDK.Database.Catalog.Properties;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Net.Http.Headers;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.SDK.Scanning.Metadata.Gathering;
 using SkyCD.SDK.Scanning.Metadata.Suggestions;
-using SkyCD.Plugin.Metadata.Imdb.Parsing;
 
 namespace SkyCD.Plugin.Metadata.Imdb;
 
-/// <summary>
-/// Looks film and series entries up on IMDb by detail URL, stored IMDb ID, or title search.
-/// Facts come primarily from the embedded JSON-LD and Open Graph data IMDb
-/// serves, with a light genre-anchor pass layered on when those are absent.
-/// </summary>
-public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
+/// <summary>Looks up film and series entries in the user's local IMDb datasets.</summary>
+public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability, IPluginConfigurationCapability
 {
     /// <summary>Stable source id shared with saved GenDesc settings and template variables.</summary>
     public const string SourceIdValue = "imdb";
 
     private static readonly string[] Hosts = ["imdb.com"];
+    private static readonly Regex TitleWithYear = new(@"^(?<title>.+?)\s+\((?<year>[0-9]{4})\)$");
 
-    private readonly IHttpClientService http;
+    private readonly string datasetDirectory;
+    private readonly ImdbIndex index;
 
-    public ImdbMetadataPlugin(IHttpClientService http, ITranslationService registry)
+    public ImdbMetadataPlugin(ITranslationService registry, IPluginDatabaseService storage,
+        IUserInterfaceService? userInterface = null, ImdbRefreshTask? refresh = null)
+        : this(registry, storage, ImdbRefreshSettings.DefaultDirectory, userInterface, refresh)
     {
-        this.http = http ?? throw new ArgumentNullException(nameof(http));
+    }
+
+    internal ImdbMetadataPlugin(ITranslationService registry, IPluginDatabaseService storage,
+        string datasetDirectory, IUserInterfaceService? userInterface = null, ImdbRefreshTask? refresh = null)
+    {
         ArgumentNullException.ThrowIfNull(registry);
+        this.datasetDirectory = datasetDirectory;
+        index = new ImdbIndex(storage);
+        var settings = storage.GetSettingsCollection<ImdbRefreshSettings, string>();
         registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(ImdbMetadataPlugin).Assembly,
             "SkyCD.Plugin.Metadata.Imdb.Translations."));
+        ConfigurationPages = new Dictionary<string, IPluginConfigurationPage>
+        {
+            [ImdbOptionsPage.PageId] = new ImdbOptionsPage(settings, registry, userInterface, refresh)
+        };
     }
+
+    public IReadOnlyDictionary<string, IPluginConfigurationPage> ConfigurationPages { get; }
 
     public string SourceId => SourceIdValue;
 
@@ -44,73 +63,113 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability
     public string ProviderIdProperty => "ImdbId";
 
     public Task<IReadOnlyList<MetadataSuggestion>> SuggestAsync(string fileName,
-        IReadOnlyDictionary<string, string> properties, CancellationToken cancellationToken)
-    {
-        var title = TitleLookup.ReadSuggestionTitle(fileName, properties);
-        if (ReadStoredId(properties.GetValueOrDefault("ScannedImdbId")) is { } scannedId)
-            return Task.FromResult<IReadOnlyList<MetadataSuggestion>>([new(scannedId, title, null, false)]);
+        IReadOnlyDictionary<string, string> properties, CancellationToken cancellationToken) =>
+        Task.Run<IReadOnlyList<MetadataSuggestion>>(() =>
+        {
+            var title = properties.GetValueOrDefault("Title");
+            if (string.IsNullOrWhiteSpace(title))
+                title = Path.GetFileNameWithoutExtension(fileName);
 
-        if (string.IsNullOrWhiteSpace(title))
-            return Task.FromResult<IReadOnlyList<MetadataSuggestion>>([]);
+            var id = ReadStoredId(properties.GetValueOrDefault("ScannedImdbId"));
+            if (id is null && string.IsNullOrWhiteSpace(title))
+                return [];
 
-        var query = Uri.EscapeDataString(title);
-        return TitleLookup.SearchAsync(http, new Uri($"https://www.imdb.com/find/?q={query}&s=tt"), title,
-            Hosts, static uri => TitleLookup.ReadNumericPathId(uri, "/title/tt"), cancellationToken);
-    }
-
-    internal string? ResolveUrl(MetadataGatheringInput input, IDictionary<string, string>? properties = null)
-    {
-        if (TitleLookup.IsDetailUrl(input.Path, Hosts, GetDetailUrl))
-            return input.Path;
-        if ((ReadStoredId(properties, "ImdbId") ?? ReadStoredId(properties, "ScannedImdbId") ??
-             ReadStoredId(properties, "SeriesImdbId")) is { } id)
-            return $"https://www.imdb.com/title/tt{id}/";
-        // Catalog enrichment uses confirmed identifiers. Title metadata can identify entries without a catalog filename.
-        if (properties?.ContainsKey("FileName") == true) return null;
-        var query = TitleLookup.ReadTitle(properties);
-        if (!string.IsNullOrWhiteSpace(query))
-            return $"https://www.imdb.com/find/?q={Uri.EscapeDataString(query.Trim())}&s=tt";
-        return null;
-    }
-
-    internal void Parse(string body, Dictionary<string, string> facts) => ImdbPageParser.Parse(body, facts);
+            var query = ParseTitle(title);
+            var dataset = new ImdbDataset(datasetDirectory);
+            var matches = index.FindTitles(id, query.Title, query.Year, cancellationToken)
+                ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
+            return matches
+                .Select(match => new MetadataSuggestion(match.Id, match.Title,
+                    match.Year == @"\N" ? match.Type : $"{match.Year} · {match.Type}", id is null))
+                .ToArray();
+        }, cancellationToken);
 
     public Task<MetadataGatheringResult> GatherAsync(MetadataGatheringInput input, IDictionary<string, object> properties,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
-        cancellationToken.ThrowIfCancellationRequested();
-        var mimeType = input.MimeType
-                       ?? (properties.TryGetValue(KnownPropertyKeys.MimeType, out var publishedMime) ? publishedMime as string : null)
-                       ?? (properties.TryGetValue("ContentType", out var legacyMime) ? legacyMime as string : null);
+        return Task.Run(() => Gather(input, properties, cancellationToken), cancellationToken);
+    }
+
+    private MetadataGatheringResult Gather(MetadataGatheringInput input, IDictionary<string, object> properties,
+        CancellationToken cancellationToken)
+    {
+        var mimeType = input.MimeType ?? ReadProperty(properties, KnownPropertyKeys.MimeType)
+                                      ?? ReadProperty(properties, "ContentType");
         if (!MediaTypeHeaderValue.TryParse(mimeType, out var contentType) ||
             contentType.MediaType is not { } mediaType ||
             !mediaType.StartsWith("video/", StringComparison.OrdinalIgnoreCase) ||
             mediaType.AsSpan("video/".Length).Contains('*'))
         {
-            return Task.FromException<MetadataGatheringResult>(new VideoMimeTypeRequiredException());
+            throw new VideoMimeTypeRequiredException();
         }
 
-        var textProperties = TitleLookup.ReadTextProperties(properties);
-        return TitleLookup.GatherAsync(http, SourceId, ResolveUrl(input, textProperties),
-            TitleLookup.ReadTitle(textProperties), Hosts, GetDetailUrl,
-            Parse, properties, cancellationToken);
+        var id = ReadDetailId(input.Path) ?? ReadStoredId(ReadProperty(properties, "ImdbId"))
+            ?? ReadStoredId(ReadProperty(properties, "ScannedImdbId"))
+            ?? ReadStoredId(ReadProperty(properties, "SeriesImdbId"));
+        var query = ParseTitle(ReadProperty(properties, "Title"));
+        if (id is null && (string.IsNullOrEmpty(query.Title) ||
+            properties.Keys.Contains("FileName", StringComparer.OrdinalIgnoreCase)))
+        {
+            throw new UnsupportedLookupException();
+        }
+
+        var dataset = new ImdbDataset(datasetDirectory);
+        var indexedMatches = index.FindTitles(id, query.Title, query.Year, cancellationToken);
+        var matches = indexedMatches ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
+        if (id is not null && matches.Count == 0)
+            throw new TitleIdNotFoundException($"https://www.imdb.com/title/tt{id}/");
+        if (matches.Count != 1)
+            throw new NoUniqueTitleMatchException($"https://www.imdb.com/find/?q={Uri.EscapeDataString(query.Title)}&s=tt");
+
+        var match = matches[0];
+        var rating = indexedMatches is null ? dataset.FindRating(match.Id, cancellationToken) : match.Rating;
+        var facts = match.ReadFacts(rating);
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var (key, value) in facts)
+            properties[key] = value;
+
+        return MetadataGatheringResult.Success(SourceId, match.Url);
     }
 
-    private static string? ReadStoredId(IDictionary<string, string>? properties, string key)
+    private static string? ReadProperty(IDictionary<string, object> properties, string key)
     {
-        return properties?.TryGetValue(key, out var value) == true ? ReadStoredId(value) : null;
+        if (properties.TryGetValue(key, out var value))
+            return value as string;
+        return properties.FirstOrDefault(pair => pair.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value as string;
+    }
+
+    private static (string Title, string? Year) ParseTitle(string? title)
+    {
+        var trimmed = title?.Trim() ?? string.Empty;
+        var match = TitleWithYear.Match(trimmed);
+        return match.Success ? (match.Groups["title"].Value, match.Groups["year"].Value) : (trimmed, null);
+    }
+
+    private static string? ReadDetailId(string? path)
+    {
+        const string prefix = "/title/tt";
+        if (!Uri.TryCreate(path, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
+            (!uri.Host.Equals("imdb.com", StringComparison.OrdinalIgnoreCase) &&
+             !uri.Host.EndsWith(".imdb.com", StringComparison.OrdinalIgnoreCase)) ||
+            !uri.AbsolutePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return NormalizeId(uri.AbsolutePath[prefix.Length..].TrimEnd('/'));
     }
 
     private static string? ReadStoredId(string? value)
     {
         var id = value?.Trim();
-        if (id?.StartsWith("tt", StringComparison.OrdinalIgnoreCase) == true) id = id[2..];
-        return TitleLookup.IsNumericId(id) && id!.TrimStart('0').Length > 0 ? id.PadLeft(7, '0') : null;
+        if (id?.StartsWith("tt", StringComparison.OrdinalIgnoreCase) == true)
+            id = id[2..];
+        return NormalizeId(id);
     }
 
-    private static string? GetDetailUrl(Uri uri) =>
-        TitleLookup.ReadNumericPathId(uri, "/title/tt") is { } id
-            ? $"https://www.imdb.com/title/tt{id}/"
-            : null;
+    private static string? NormalizeId(string? id) =>
+        !string.IsNullOrEmpty(id) && id.All(char.IsAsciiDigit) && id.TrimStart('0').Length > 0
+            ? id.PadLeft(7, '0') : null;
 }

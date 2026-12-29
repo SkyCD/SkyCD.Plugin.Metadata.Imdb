@@ -4,9 +4,22 @@ exceptions:
       metadata:
         imdb:
           exceptions:
-            lookup_request_failed_exception: "The source could not complete the metadata lookup."
-            missing_detail_facts_exception: "The detail page did not provide metadata facts."
-            missing_detail_title_exception: "The detail page did not provide a title."
             no_unique_title_match_exception: "The search found no unique exact title match."
             unsupported_lookup_exception: "The source cannot serve this request."
             video_mime_type_required_exception: "The source requires a video file with a resolved MIME type."
+            dataset_unavailable_exception: "The local IMDb dataset could not be opened or read. Use Download in IMDb Options."
+            title_id_not_found_exception: "The local IMDb dataset does not contain this title ID."
+options:
+  schedule: "Refresh schedule"
+  manual: "Manual only"
+  daily: "Daily"
+  weekly: "Weekly"
+  every_thirty_days: "Every 30 days"
+  download: "Download"
+  refresh_help: "IMDb datasets are for personal, non-commercial use."
+  downloading: "Downloading and indexing IMDb data…"
+  download_complete: "IMDb data is ready."
+  download_busy: "An IMDb update is already running."
+  download_failed: "Could not update IMDb data. Check your connection and try again."
+  cancel: "Cancel"
+  download_canceled: "IMDb download canceled."
