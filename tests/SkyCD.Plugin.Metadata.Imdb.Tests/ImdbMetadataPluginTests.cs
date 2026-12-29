@@ -234,14 +234,15 @@ public sealed class ImdbMetadataPluginTests : IDisposable
         {
             Content = new StreamContent(File.OpenRead(Path.Combine(directory, Path.GetFileName(url.AbsolutePath))))
         });
-        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), null!);
+        var database = new ImdbSettingsDatabase();
+        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), database);
         await refresh.RefreshAsync(directory, null, CancellationToken.None);
         http.ReturnUnavailable = true;
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             refresh.RefreshAsync(directory, interval, CancellationToken.None));
 
-        var plugin = Plugin();
+        var plugin = Plugin(database);
         var candidates = await plugin.SuggestAsync("The Matrix.mkv",
             new Dictionary<string, string>(), CancellationToken.None);
         Assert.Equal("0133093", Assert.Single(candidates).ProviderId);
@@ -277,7 +278,8 @@ public sealed class ImdbMetadataPluginTests : IDisposable
     public async Task AnInvalidReplacementLeavesTheActiveSnapshotAvailable(bool truncateDownload)
     {
         var http = new DatasetHttpClient(_ => throw new InvalidOperationException("Unexpected network request"));
-        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), null!);
+        var database = new ImdbSettingsDatabase();
+        var refresh = new ImdbRefreshTask(http, new OnlineNetwork(), database);
         await refresh.RefreshAsync(directory, null, CancellationToken.None);
         if (truncateDownload)
         {
@@ -292,7 +294,7 @@ public sealed class ImdbMetadataPluginTests : IDisposable
 
         using var input = new MetadataGatheringInput { Path = MatrixUrl };
         var facts = VideoProperties();
-        await Plugin().GatherAsync(input, facts, CancellationToken.None);
+        await Plugin(database).GatherAsync(input, facts, CancellationToken.None);
         Assert.Equal("The Matrix", facts["Title"]);
         Assert.Equal("8.7/10", facts["Rating"]);
     }
@@ -337,7 +339,8 @@ public sealed class ImdbMetadataPluginTests : IDisposable
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
-    private ImdbMetadataPlugin Plugin() => new(new RecordingTranslationService(), new ImdbSettingsDatabase(), directory);
+    private ImdbMetadataPlugin Plugin(ImdbSettingsDatabase? database = null) =>
+        new(new RecordingTranslationService(), database ?? new ImdbSettingsDatabase(), directory);
 
     private static Dictionary<string, object> VideoProperties() => new() { ["ContentType"] = "video/mp4" };
 

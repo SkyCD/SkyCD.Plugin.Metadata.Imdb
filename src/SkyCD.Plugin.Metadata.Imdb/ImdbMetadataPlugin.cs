@@ -29,6 +29,7 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability, IPlugin
     private static readonly Regex TitleWithYear = new(@"^(?<title>.+?)\s+\((?<year>[0-9]{4})\)$");
 
     private readonly string datasetDirectory;
+    private readonly ImdbIndex index;
 
     public ImdbMetadataPlugin(ITranslationService registry, IPluginDatabaseService storage,
         IUserInterfaceService? userInterface = null, ImdbRefreshTask? refresh = null)
@@ -41,6 +42,7 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability, IPlugin
     {
         ArgumentNullException.ThrowIfNull(registry);
         this.datasetDirectory = datasetDirectory;
+        index = new ImdbIndex(storage);
         var settings = storage.GetSettingsCollection<ImdbRefreshSettings, string>();
         registry.RegisterCatalog(new EmbeddedTranslationCatalog(typeof(ImdbMetadataPlugin).Assembly,
             "SkyCD.Plugin.Metadata.Imdb.Translations."));
@@ -73,7 +75,6 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability, IPlugin
                 return [];
 
             var query = ParseTitle(title);
-            var index = new ImdbIndex(datasetDirectory);
             var dataset = new ImdbDataset(datasetDirectory);
             var matches = index.FindTitles(id, query.Title, query.Year, cancellationToken)
                 ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);
@@ -113,7 +114,6 @@ public sealed class ImdbMetadataPlugin : IMetadataSuggestionsCapability, IPlugin
             throw new UnsupportedLookupException();
         }
 
-        var index = new ImdbIndex(datasetDirectory);
         var dataset = new ImdbDataset(datasetDirectory);
         var indexedMatches = index.FindTitles(id, query.Title, query.Year, cancellationToken);
         var matches = indexedMatches ?? dataset.FindTitles(id, query.Title, query.Year, cancellationToken);

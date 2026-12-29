@@ -1,9 +1,9 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Microsoft.Data.Sqlite;
 using SkyCD.Plugin.Metadata.Imdb.Configuration;
 using SkyCD.Plugin.Metadata.Imdb.Sources;
 using SkyCD.SDK.Localization;
+using SkyCD.SDK.Plugins;
 using SkyCD.SDK.UI;
 using System;
 using System.IO;
@@ -61,8 +61,13 @@ internal sealed partial class ImdbOptionsView : UserControl
                 outcome = "options.download_canceled";
             }
             catch (Exception exception) when (exception is HttpRequestException or IOException or
-                InvalidDataException or UnauthorizedAccessException or SqliteException)
+                InvalidDataException or UnauthorizedAccessException)
             {
+                outcome = "options.download_failed";
+            }
+            catch (Exception exception)
+            {
+                PluginFailure.Publish(typeof(ImdbMetadataPlugin), "refresh", exception);
                 outcome = "options.download_failed";
             }
             finally

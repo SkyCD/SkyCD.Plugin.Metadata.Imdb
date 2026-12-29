@@ -98,7 +98,7 @@ public sealed class ImdbRefreshTask : IBackgroundTask
         Directory.CreateDirectory(directory);
         using var importLock = new FileStream(Path.Combine(directory, ".imdb-import.lock"), FileMode.OpenOrCreate,
             FileAccess.ReadWrite, FileShare.None);
-        var index = new ImdbIndex(directory);
+        var index = new ImdbIndex(storage);
         var previous = index.ReadSnapshot();
         clock ??= TimeProvider.System;
         var download = canDownload && (forceDownload || previous is not { Version: "remote" } remote ||
@@ -123,7 +123,7 @@ public sealed class ImdbRefreshTask : IBackgroundTask
 
             var source = download ? new ImdbDataset(staging) : local;
             var version = download ? "remote" : localVersion!;
-            return await Task.Run(() => index.Replace(source, Path.Combine(staging, "index.sqlite"), version, clock,
+            return await Task.Run(() => index.ReplaceAsync(source, version, clock,
                 cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         finally

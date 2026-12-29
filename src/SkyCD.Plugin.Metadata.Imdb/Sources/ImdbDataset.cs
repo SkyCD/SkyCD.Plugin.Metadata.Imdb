@@ -88,7 +88,7 @@ internal sealed class ImdbDataset(string directory)
     private static ImdbTitle? ParseTitle(ReadOnlySpan<char> row, string? identifier, string? title, string? year)
     {
         var firstTab = row.IndexOf('\t');
-        if (firstTab <= 2 || !row.StartsWith("tt") ||
+        if (firstTab <= 2 || !row.StartsWith("tt") || row[2..firstTab].ContainsAnyExceptInRange('0', '9') ||
             (identifier is not null && !row[..firstTab].SequenceEqual(identifier)))
             return null;
 

@@ -41,11 +41,9 @@ Choose **Daily**, **Weekly**, or **Every 30 days** for automatic updates, then s
 The plugin checks hourly while SkyCD is open and keeps using its current snapshot until a
 replacement is ready.
 
-The plugin keeps one active SQLite snapshot in the dataset directory. Downloads and imports use
-additional disk space while staging the replacement. Searches continue to use the previous
-snapshot until the replacement finishes, and the previous snapshot stays available after an
-unsuccessful refresh. Keep the files and index for your own personal, non-commercial use under
-IMDb's terms.
+The plugin stores IMDb data in SkyCD plugin tables. Refreshes need space for the staged downloads
+and a second copy in the plugin tables. If a refresh fails or is canceled, searches can still use
+the last successful import. The data is for personal, non-commercial use under IMDb's terms.
 
 ## Usage
 
